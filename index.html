@@ -590,7 +590,7 @@ function home(all){
       el('div',{class:'item'},el('button',{class:'link',onclick:()=>{S.money=!S.money;try{localStorage.setItem('v360money',S.money?'1':'')}catch(e){}render()}},'Trésorerie',
         el('span',{class:'n num'},S.money?(S.d.bankErr?'Indisponible':eur(tot)):'Afficher'),ico('ch'))),
       ...(S.money&&!S.d.bankErr?accts.map(a=>el('div',{class:'item'},el('div',{class:'link',style:'color:var(--fg2);min-height:44px'},a.name.replace(/^CARZ\s*/i,''),el('span',{class:'n num'},eur(parseFloat(a.balance)||0))))):[]),
-      linkRow('Réglages : Telegram et Claude',null,()=>{S.reg=null;S.regErr='';openSheet({k:'reg'})}),
+      linkRow('Réglages : J.A.R.V.I.S., Telegram, Claude',null,()=>{S.reg=null;S.regErr='';openSheet({k:'reg'})}),
       APP?null:linkRow('Installer l’appli sur ton téléphone',null,()=>{S.inst=null;openSheet({k:'inst'})})))];
 }
 
@@ -733,7 +733,27 @@ function regBody(){
   const field=(ph,fn,ok)=>{const i=el('input',{class:'in',type:'password',autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:ph,'aria-label':ph});
     return [i,el('div',{class:'grp two'},el('button',{class:'primary',disabled:!!R.wait,onclick:()=>pasteIn(i,()=>regSave(fn,i,ok))},'Coller'),el('button',{disabled:!!R.wait,onclick:()=>regSave(fn,i,ok)},'Enregistrer'))]};
   const err=S.regErr?el('p',{class:'msg err'},S.regErr):null,out=[];
-  out.push(el('h3',{style:'margin:4px 0 0'},'Telegram'));
+  const twice=(k,msg,go)=>()=>{if(!S[k]){S[k]=true;toast(msg);setTimeout(()=>S[k]=false,5000);return}S[k]=false;go()};
+  const newKey=()=>{S.reg={...R,wait:true};render();gs('jarvisCle').then(r=>{S.jkey=r.cle;S.reg={...R,jcle:r.date,wait:false};render()},e=>{S.reg={...R,wait:false};S.regErr=e.message;render()})};
+  out.push(el('h3',{style:'margin:4px 0 0'},'J.A.R.V.I.S. (la voix)'));
+  if(S.jkey)out.push(el('p',{style:'margin:0'},'Clé J.A.R.V.I.S. créée. Copie-la et colle-la dans Grok. Elle ne s’affichera plus.'),
+    el('div',{class:'card1',style:'font-family:ui-monospace,monospace;font-size:14px;word-break:break-all;user-select:all'},S.jkey),
+    el('button',{class:'primary',onclick:()=>copyText(S.jkey,()=>toast('Clé copiée.'))},'Copier la clé'),
+    el('button',{onclick:()=>{S.jkey=null;render()}},'C’est collé dans Grok'));
+  else if(!R.jcle)out.push(el('p',{style:'margin:0'},'J.A.R.V.I.S. te dit le point de 8h et les clients qui écrivent. Le moteur choisit quoi dire et écrit dans les tableaux.'),
+    step(1,'Crée la clé qui permet à J.A.R.V.I.S. de répondre au moteur (fait, demain, noter).'),
+    el('button',{class:'primary',disabled:!!R.wait,onclick:newKey},'Créer la clé J.A.R.V.I.S.'));
+  else out.push(el('p',{style:'margin:0'},'Clé J.A.R.V.I.S. créée le '+R.jcle+'.'),el('button',{class:'warnb',disabled:!!R.wait,onclick:twice('regJk','Touche encore : l’ancienne clé ne marchera plus.',newKey)},'Changer la clé J.A.R.V.I.S.'));
+  if(R.jcle&&!S.jkey){
+    if(!R.grok){const u=el('input',{class:'in',type:'url',autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:'Adresse du webhook (https://…)','aria-label':'Adresse du webhook'}),
+        k=el('input',{class:'in',type:'password',autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:'Clé du webhook','aria-label':'Clé du webhook'});
+      out.push(step(2,'Dans Grok, routine « Vue 360 », déclencheur Webhook : copie l’adresse, colle-la ici. Puis la clé du webhook.'),u,k,
+        el('button',{class:'primary',disabled:!!R.wait,onclick:()=>{if(!u.value.trim()){u.focus();return}if(!k.value.trim()){k.focus();return}S.regErr='';S.reg={...R,wait:true};render();
+          gs('setGrok',u.value.trim(),k.value.trim()).then(r=>{S.reg=r;render();toast('J.A.R.V.I.S. branché. Il va te dire un essai.')},e=>{S.reg={...R,wait:false};S.regErr=e.message;render()})}},'Brancher J.A.R.V.I.S.'))}
+    else out.push(el('p',{style:'margin:0'},'Branché. Point de 8h et clients qui écrivent, du lundi au samedi, 8h-19h. Telegram ne prend le relais que si J.A.R.V.I.S. ne répond pas.'),
+      el('button',{class:'warnb',disabled:!!R.wait,onclick:twice('regGo','Touche encore pour débrancher J.A.R.V.I.S.',()=>{S.reg={...R,wait:true};render();gs('grokOff').then(r=>{S.reg=r;render();toast('J.A.R.V.I.S. débranché.')},e=>{S.reg={err:e.message};render()})})},'Débrancher J.A.R.V.I.S.'))}
+  out.push(el('h3',{style:'margin:18px 0 0'},R.grok?'Telegram (secours)':'Telegram'));
+
   if(!R.tg)out.push(el('p',{style:'margin:0'},'Le bot te prévient sur ton téléphone et range ce que tu lui écris.'),
     big('https://t.me/BotFather','Ouvrir BotFather'),
     step(1,'Dans BotFather, touche Démarrer puis envoie /newbot.'),
@@ -743,7 +763,7 @@ function regBody(){
   else if(!R.lie)out.push(el('p',{style:'margin:0'},'Bot @'+R.bot+' branché. Dernière étape : le relier à ton téléphone.'),
     R.lien?big(R.lien,'Ouvrir le bot'):null,step(1,'Touche « Ouvrir le bot », puis Démarrer dans Telegram. Le bot te répond.'),
     el('button',{disabled:!!R.wait,onclick:regLoad},'C’est fait'),err);
-  else out.push(el('p',{style:'margin:0'},'Relié à @'+R.bot+'. Message de 8h du lundi au samedi, alerte quand un client écrit entre 8h et 19h.'+(R.rappels?'':' Relances arrêtées : recolle le jeton pour les relancer.')),
+  else out.push(el('p',{style:'margin:0'},'Relié à @'+R.bot+'. '+(R.grok?'En secours : il ne sonne que si J.A.R.V.I.S. ne répond pas. Tu peux toujours lui écrire.':'Message de 8h du lundi au samedi, alerte quand un client écrit entre 8h et 19h.')+(R.rappels?'':' Relances arrêtées : recolle le jeton pour les relancer.')),
     R.hook?el('p',{class:'msg err'},'Telegram signale : '+R.hook):null,
     el('div',{class:'grp two'},el('button',{class:'primary',disabled:!!R.wait,onclick:()=>gs('tgTest').then(()=>toast('Essai envoyé sur Telegram.'),e=>toast('Pas envoyé : '+e.message))},'Envoyer un essai'),
       el('button',{class:'warnb',disabled:!!R.wait,onclick:()=>{if(!S.regSure){S.regSure=true;toast('Touche encore pour débrancher le bot.');setTimeout(()=>S.regSure=false,5000);return}S.regSure=false;S.reg={...R,wait:true};render();gs('tgOff').then(r=>{S.reg=r;render();toast('Bot débranché.')},e=>{S.reg={err:e.message};render()})}},'Débrancher')),err);
