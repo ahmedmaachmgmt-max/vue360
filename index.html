@@ -750,9 +750,10 @@ function regBody(){
   out.push(el('h3',{style:'margin:18px 0 0'},'Claude (tri de tes messages)'));
   if(!R.claude)out.push(el('p',{style:'margin:0'},'Claude lit chaque message que tu envoies au bot et le range au bon endroit : tâche, idée, consigne pour J.A.R.V.I.S., note sur un dossier.'),
     big('https://console.anthropic.com/settings/keys','Ouvrir la console Claude'),
-    step(1,'Connecte-toi, puis Billing : ajoute 10 € et une limite de 10 € par mois.'),
-    step(2,'API Keys, puis Create Key, nom « Vue 360 ». Copie la clé (elle commence par sk-ant-).'),
-    step(3,'Reviens ici, touche « Coller ».'),
+    step(1,'Connecte-toi. Billing : ajoute 5 € de crédit, recharge automatique désactivée.'),
+    step(2,el('span',null,'Plafond : ',el('a',{href:'https://console.anthropic.com/settings/limits',target:'_blank',rel:'noopener'},'Limits'),', limite de dépense mensuelle à 5 €. Le tri coûte moins d’un centime par message.')),
+    step(3,'API Keys, puis Create Key, nom « Vue 360 ». Copie la clé (elle commence par sk-ant-).'),
+    step(4,'Reviens ici, touche « Coller ».'),
     ...field('Clé Claude (sk-ant-…)','setClaude','Clé Claude enregistrée.'));
   else{out.push(el('p',{style:'margin:0'},'Clé Claude enregistrée. Elle ne s’affiche jamais.'));
     if(S.regNewKey)out.push(...field('Nouvelle clé Claude (sk-ant-…)','setClaude','Clé Claude changée.'));else out.push(el('button',{onclick:()=>{S.regNewKey=true;render()}},'Changer la clé'))}
@@ -815,7 +816,12 @@ function render(){
   const hm=new Date(S.at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
   $('fresh').textContent=(S.stale?'Données de '+hm+', mise à jour en cours…':'À jour à '+hm+(S.d.ms&&S.d.ms.total?' · chargé en '+(S.d.ms.total/1000).toFixed(1).replace('.',',')+' s':''))+(S.d.mailErr?' · Mails : '+S.d.mailErr:'');
   $('date').textContent=today.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+(S.stale?' · mise à jour…':'');
+  if(HASH_O){const id=HASH_O;HASH_O=null;try{history.replaceState(history.state,'',location.pathname+location.search)}catch(e){}
+    if(all.some(i=>i.id===id))setTimeout(()=>openSheet({k:'dos',id}),0);else toast('Ce sujet est déjà traité ou a changé.')}
 }
+/* Bouton « Ouvrir » du bot Telegram : l'appli s'ouvre sur la bonne fiche (#o=identifiant). */
+let HASH_O=(/[#&]o=([\w-]+)/.exec(location.hash)||[])[1]||null;
+addEventListener('hashchange',()=>{const m=/[#&]o=([\w-]+)/.exec(location.hash);if(m){HASH_O=m[1];render()}});
 
 /* ---------- Écritures ---------- */
 function gs(fn,...a){if(APP)return V360.call(fn,a);return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(e=>rej({message:(e&&e.message)||String(e)}))[fn](...a))}
