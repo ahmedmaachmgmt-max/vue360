@@ -743,7 +743,8 @@ function regBody(){
   else if(!R.lie)out.push(el('p',{style:'margin:0'},'Bot @'+R.bot+' branché. Dernière étape : le relier à ton téléphone.'),
     R.lien?big(R.lien,'Ouvrir le bot'):null,step(1,'Touche « Ouvrir le bot », puis Démarrer dans Telegram. Le bot te répond.'),
     el('button',{disabled:!!R.wait,onclick:regLoad},'C’est fait'),err);
-  else out.push(el('p',{style:'margin:0'},'Relié à @'+R.bot+'. Message de 8h du lundi au samedi, alerte quand un client écrit entre 8h et 19h.'+(R.rappels?'':' Relances arrêtées : touche Réparer.')),
+  else out.push(el('p',{style:'margin:0'},'Relié à @'+R.bot+'. Message de 8h du lundi au samedi, alerte quand un client écrit entre 8h et 19h.'+(R.rappels?'':' Relances arrêtées : recolle le jeton pour les relancer.')),
+    R.hook?el('p',{class:'msg err'},'Telegram signale : '+R.hook):null,
     el('div',{class:'grp two'},el('button',{class:'primary',disabled:!!R.wait,onclick:()=>gs('tgTest').then(()=>toast('Essai envoyé sur Telegram.'),e=>toast('Pas envoyé : '+e.message))},'Envoyer un essai'),
       el('button',{class:'warnb',disabled:!!R.wait,onclick:()=>{if(!S.regSure){S.regSure=true;toast('Touche encore pour débrancher le bot.');setTimeout(()=>S.regSure=false,5000);return}S.regSure=false;S.reg={...R,wait:true};render();gs('tgOff').then(r=>{S.reg=r;render();toast('Bot débranché.')},e=>{S.reg={err:e.message};render()})}},'Débrancher')),err);
   out.push(el('h3',{style:'margin:18px 0 0'},'Claude (tri de tes messages)'));
