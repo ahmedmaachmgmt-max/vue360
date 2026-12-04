@@ -397,7 +397,7 @@ function mine(i){return i.who==='Ahmed'||!i.who}
 const CHATS={}; // rempli par le serveur (S.d.chats) : les liens des chats Claude ne sont pas dans l'interface publique
 function chatFor(it){return chatPick(it)||CHATS.pilot||['Claude','']}
 function chatPick(it){const s=(it.act+' '+it.ctx).toLowerCase();if(it.src==='cg'||/quitus|carte grise|\bants\b|immatric|\bcoc\b/.test(s))return CHATS.cg;if(/compta|facture|pennylane|\btva\b|justificatif|livre de police/.test(s))return CHATS.compta;if(it.src==='prospects'||it.tier===1||it.tier===3)return CHATS.ventes;if(/annonce|vroomiz/.test(s))return CHATS.annonce;if(/\bsite\b|webflow/.test(s))return CHATS.site;return CHATS.pilot}
-function copyText(val,done){const fb=()=>{const x=document.createElement('textarea');x.value=val;x.style.position='fixed';x.style.opacity='0';document.body.append(x);x.select();try{document.execCommand('copy');done&&done()}catch(e){}x.remove()};try{navigator.clipboard.writeText(val).then(()=>done&&done(),fb)}catch(e){fb()}}
+function copyText(val,done,fail){const ko=()=>fail?fail():toast('Copie bloquée ici. Sélectionne le texte et copie-le à la main.');const fb=()=>{const x=document.createElement('textarea');x.value=val;x.setAttribute('readonly','');x.style.position='fixed';x.style.opacity='0';document.body.append(x);x.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}x.remove();ok?done&&done():ko()};try{if(!navigator.clipboard||!navigator.clipboard.writeText)return fb();navigator.clipboard.writeText(val).then(()=>done&&done(),fb)}catch(e){fb()}}
 
 
 /* ---------- V14 : écrans (piste B + mode C) ---------- */
@@ -737,8 +737,9 @@ function regBody(){
   const newKey=()=>{S.reg={...R,wait:true};render();gs('jarvisCle').then(r=>{S.jkey=r.cle;S.reg={...R,jcle:r.date,wait:false};render()},e=>{S.reg={...R,wait:false};S.regErr=e.message;render()})};
   out.push(el('h3',{style:'margin:4px 0 0'},'J.A.R.V.I.S. (la voix)'));
   if(S.jkey)out.push(el('p',{style:'margin:0'},'Clé J.A.R.V.I.S. créée. Copie-la et colle-la dans Grok. Elle ne s’affichera plus.'),
-    el('div',{class:'card1',style:'font-family:ui-monospace,monospace;font-size:14px;word-break:break-all;user-select:all'},S.jkey),
-    el('button',{class:'primary',onclick:()=>copyText(S.jkey,()=>toast('Clé copiée.'))},'Copier la clé'),
+    el('textarea',{id:'jkeyBox',class:'in',readonly:'',rows:'3',spellcheck:'false','aria-label':'Clé J.A.R.V.I.S.',style:'font-family:ui-monospace,monospace;font-size:14px;word-break:break-all;resize:none',onfocus:e=>e.target.select(),onclick:e=>e.target.select()},S.jkey),
+    el('p',{class:'lbl',style:'margin:0'},'Elle fait 64 caractères, sans espace.'),
+    el('button',{class:'primary',onclick:()=>copyText(S.jkey,()=>toast('Clé copiée.'),()=>{const b=$('jkeyBox');if(b){b.focus();b.select()}toast('Copie bloquée ici. La clé est sélectionnée : Cmd+C, ou touche longuement puis Copier.')})},'Copier la clé'),
     el('button',{onclick:()=>{S.jkey=null;render()}},'C’est collé dans Grok'));
   else if(!R.jcle)out.push(el('p',{style:'margin:0'},'J.A.R.V.I.S. te dit le point de 8h et les clients qui écrivent. Le moteur choisit quoi dire et écrit dans les tableaux.'),
     step(1,'Crée la clé qui permet à J.A.R.V.I.S. de répondre au moteur (fait, demain, noter).'),
