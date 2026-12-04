@@ -590,6 +590,7 @@ function home(all){
       el('div',{class:'item'},el('button',{class:'link',onclick:()=>{S.money=!S.money;try{localStorage.setItem('v360money',S.money?'1':'')}catch(e){}render()}},'Trésorerie',
         el('span',{class:'n num'},S.money?(S.d.bankErr?'Indisponible':eur(tot)):'Afficher'),ico('ch'))),
       ...(S.money&&!S.d.bankErr?accts.map(a=>el('div',{class:'item'},el('div',{class:'link',style:'color:var(--fg2);min-height:44px'},a.name.replace(/^CARZ\s*/i,''),el('span',{class:'n num'},eur(parseFloat(a.balance)||0))))):[]),
+      linkRow('Réglages : Telegram et Claude',null,()=>{S.reg=null;S.regErr='';openSheet({k:'reg'})}),
       APP?null:linkRow('Installer l’appli sur ton téléphone',null,()=>{S.inst=null;openSheet({k:'inst'})})))];
 }
 
@@ -661,6 +662,7 @@ function sheetView(all){
   else if(o.k==='tri'){title='En attente d’Ahmed';body=triBody(all)}
   else if(o.k==='cap'){title='Noter';body=capBody()}
   else if(o.k==='inst'){title='Installer l’appli';body=instBody()}
+  else if(o.k==='reg'){title='Réglages';body=regBody()}
   return [el('div',{class:'hd'},el('div',{class:'wrap'},el('button',{class:'ghost',style:'padding:0 8px 0 0','aria-label':'Retour',onclick:closeSheet},ico('back')),el('h2',null,title))),el('div',{class:'wrap bd'},...body)];
 }
 function triBody(all){
@@ -715,6 +717,46 @@ function instBody(){
     el('div',{class:'grp two'},el('button',{onclick:()=>copyText(I.key,()=>toast('Clé copiée.'))},'Copier la clé'),
       el('button',{class:'warnb',onclick:()=>{if(!S.instSure){S.instSure=true;toast('Touche encore pour changer la clé. L’ancienne ne marchera plus.');setTimeout(()=>S.instSure=false,5000);return}S.instSure=false;S.inst={wait:true};render();gs('appNewKey').then(r=>{S.inst=r;render();toast('Nouvelle clé créée. Réinstalle l’appli.')},e=>{S.inst={err:e.message};render()})}},'Téléphone perdu : changer la clé')),
     el('p',{class:'lbl'},'La clé relie l’appli à tes tableaux. Ne la donne à personne.')];
+}
+
+/* ---------- Réglages : bot Telegram et clé Claude (les clés ne reviennent jamais à l'écran) ---------- */
+function regLoad(){S.reg={wait:true};gs('reglages').then(r=>{S.reg=r;render()},e=>{S.reg={err:e.message};render()})}
+function regSave(fn,inp,ok){const v=(inp.value||'').trim();if(!v){inp.focus();return}S.regErr='';S.reg={...S.reg,wait:true};render();
+  gs(fn,v).then(r=>{S.reg=r;S.regNewKey=false;render();toast(ok)},e=>{S.reg={...S.reg,wait:false};S.regErr=e.message;render()})}
+function pasteIn(inp,save){const r=navigator.clipboard&&navigator.clipboard.readText;
+  (r?navigator.clipboard.readText():Promise.reject()).then(t=>{inp.value=(t||'').trim();if(inp.value)save();else inp.focus()},()=>{inp.focus();toast('Appuie longuement dans la case, puis Coller.')})}
+function regBody(){
+  if(!S.reg)regLoad();
+  const R=S.reg||{wait:true};if(R.err)return [el('p',{class:'msg err'},'Impossible : '+R.err)];if(R.wait&&R.tg==null)return [el('p',{class:'lbl'},'Lecture…')];
+  const step=(n,t)=>el('div',{class:'card1',style:'flex-direction:row;gap:12px;align-items:flex-start'},el('b',{class:'num',style:'font-size:20px;line-height:1.2'},String(n)),el('div',null,t));
+  const big=(href,txt)=>el('a',{class:'primary',href,target:'_blank',rel:'noopener',style:'display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:6px;text-decoration:none;font-size:17px'},txt);
+  const field=(ph,fn,ok)=>{const i=el('input',{class:'in',type:'password',autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:ph,'aria-label':ph});
+    return [i,el('div',{class:'grp two'},el('button',{class:'primary',disabled:!!R.wait,onclick:()=>pasteIn(i,()=>regSave(fn,i,ok))},'Coller'),el('button',{disabled:!!R.wait,onclick:()=>regSave(fn,i,ok)},'Enregistrer'))]};
+  const err=S.regErr?el('p',{class:'msg err'},S.regErr):null,out=[];
+  out.push(el('h3',{style:'margin:4px 0 0'},'Telegram'));
+  if(!R.tg)out.push(el('p',{style:'margin:0'},'Le bot te prévient sur ton téléphone et range ce que tu lui écris.'),
+    big('https://t.me/BotFather','Ouvrir BotFather'),
+    step(1,'Dans BotFather, touche Démarrer puis envoie /newbot.'),
+    step(2,'Nom : CARZ Vue 360. Identifiant : carz_vue360_bot (s’il est pris, ajoute un chiffre).'),
+    step(3,'BotFather répond avec un jeton (une longue ligne). Copie-le, reviens ici, touche « Coller ».'),
+    ...field('Jeton du bot','setTelegram','Bot branché.'),err);
+  else if(!R.lie)out.push(el('p',{style:'margin:0'},'Bot @'+R.bot+' branché. Dernière étape : le relier à ton téléphone.'),
+    R.lien?big(R.lien,'Ouvrir le bot'):null,step(1,'Touche « Ouvrir le bot », puis Démarrer dans Telegram. Le bot te répond.'),
+    el('button',{disabled:!!R.wait,onclick:regLoad},'C’est fait'),err);
+  else out.push(el('p',{style:'margin:0'},'Relié à @'+R.bot+'. Message de 8h du lundi au samedi, alerte quand un client écrit entre 8h et 19h.'+(R.rappels?'':' Relances arrêtées : touche Réparer.')),
+    el('div',{class:'grp two'},el('button',{class:'primary',disabled:!!R.wait,onclick:()=>gs('tgTest').then(()=>toast('Essai envoyé sur Telegram.'),e=>toast('Pas envoyé : '+e.message))},'Envoyer un essai'),
+      el('button',{class:'warnb',disabled:!!R.wait,onclick:()=>{if(!S.regSure){S.regSure=true;toast('Touche encore pour débrancher le bot.');setTimeout(()=>S.regSure=false,5000);return}S.regSure=false;S.reg={...R,wait:true};render();gs('tgOff').then(r=>{S.reg=r;render();toast('Bot débranché.')},e=>{S.reg={err:e.message};render()})}},'Débrancher')),err);
+  out.push(el('h3',{style:'margin:18px 0 0'},'Claude (tri de tes messages)'));
+  if(!R.claude)out.push(el('p',{style:'margin:0'},'Claude lit chaque message que tu envoies au bot et le range au bon endroit : tâche, idée, consigne pour J.A.R.V.I.S., note sur un dossier.'),
+    big('https://console.anthropic.com/settings/keys','Ouvrir la console Claude'),
+    step(1,'Connecte-toi, puis Billing : ajoute 10 € et une limite de 10 € par mois.'),
+    step(2,'API Keys, puis Create Key, nom « Vue 360 ». Copie la clé (elle commence par sk-ant-).'),
+    step(3,'Reviens ici, touche « Coller ».'),
+    ...field('Clé Claude (sk-ant-…)','setClaude','Clé Claude enregistrée.'));
+  else{out.push(el('p',{style:'margin:0'},'Clé Claude enregistrée. Elle ne s’affiche jamais.'));
+    if(S.regNewKey)out.push(...field('Nouvelle clé Claude (sk-ant-…)','setClaude','Clé Claude changée.'));else out.push(el('button',{onclick:()=>{S.regNewKey=true;render()}},'Changer la clé'))}
+  out.push(el('p',{class:'lbl'},'Les clés restent dans les propriétés du script Google, jamais dans le code ni sur le téléphone.'));
+  return out.filter(Boolean);
 }
 
 /* ---------- Mode C : une seule chose à la fois ---------- */
