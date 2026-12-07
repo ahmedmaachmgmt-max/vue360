@@ -763,7 +763,7 @@ function regBody(){
   if(R.grok&&R.lbc&&!S.jkey){const L=R.lbc,go=(fn,m,ok)=>{S.regErr='';S.reg={...R,wait:true};render();gs(fn,...(m?[m]:[])).then(r=>{S.reg=r;render();if(ok)toast(ok)},e=>{S.reg={...R,wait:false};render();toast(e.message)})};
     out.push(el('h3',{style:'margin:18px 0 0'},'Réponses Leboncoin'),
       el('p',{style:'margin:0'},L.mode==='on'?'En marche. J.A.R.V.I.S. répond aux messages Leboncoin depuis contact@, sous le nom CARZ, signé « L’équipe CARZ ». Avec un numéro, il te dit d’appeler d’abord.':L.mode==='test'?'En test. Seuls tes messages contenant « test vue 360 » reçoivent une réponse. Les vrais clients ne reçoivent rien.':'Arrêt. Aucune réponse automatique aux clients Leboncoin.'),
-      el('p',{class:'lbl',style:'margin:0'},L.alias?'Adresse d’envoi contact@carz-france.fr : trouvée dans ton Gmail.':'Adresse d’envoi contact@carz-france.fr : pas encore dans ton Gmail. À ajouter avant le test.'),
+      el('p',{class:'lbl',style:'margin:0'},L.alias?'Envoi par la boîte carz.direction, depuis contact@carz-france.fr'+(L.smtp?' (serveur '+L.smtp+')':'')+' : prêt.':'Envoi par la boîte carz.direction : pas prêt'+(L.envoiErr?' ('+L.envoiErr+')':'')+'. À installer avant le test.'),
       L.alias?null:el('button',{disabled:!!R.wait,onclick:()=>go('lbcVerifier')},'Vérifier à nouveau'),
       L.mode==='off'?el('button',{class:'primary',disabled:!!R.wait||!L.alias,onclick:()=>go('setLbc','test','En test : écris « test vue 360 » à ton annonce.')},'Passer en test'):null,
       L.mode==='test'&&L.essai?el('button',{class:'primary',disabled:!!R.wait,onclick:twice('regLbcOn','Touche encore : J.A.R.V.I.S. répondra à tous les clients Leboncoin.',()=>go('setLbc','on','Réponses Leboncoin en marche.'))},'Mettre en marche pour tous'):null,
