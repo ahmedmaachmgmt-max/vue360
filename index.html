@@ -305,6 +305,7 @@ function sstep(e){e=(e||'').toLowerCase();if(/clos|termin|r[ée]solu/.test(e))re
 const MONEY=/\bvente\b|vendre|bon de commande|\bsign(er|ature)\b|r[ée]servation|acompte|\bsolde\b|encaiss|ch[èe]que|virement|\blivr(er|aison)\b|remise des cl[ée]s|cr[ée]neau de retrait/i;
 const OUT=/payer|r[ée]gler|reverser|rembourser|facture fournisseur/i;
 const WAITING=/^\s*(attendre|on attend)|attendre (son|sa|leur|ses) (retour|r[ée]ponse)|qu.?il revienne/i;
+const JARVIS_ACT=/\b(demande[rz]?|dis|dire|voir avec|confier|faire faire)\s+(à|a|par)\s+(j\.?a\.?r\.?v\.?i\.?s\.?|jarvis|grok)(?![a-z])|(^|[\s(])(j\.?a\.?r\.?v\.?i\.?s\.?|jarvis|grok)\s*(doit|va|peut|:)|^\s*(pour\s+)?(j\.?a\.?r\.?v\.?i\.?s\.?|jarvis|grok)(?![a-z])/i; // action confiée à J.A.R.V.I.S. : rangée dans Consignes (V19)
 const LATE_MAX=3; // au-delà de 3 jours de retard, le sujet sort des actions
 const TIERS={1:'Argent de la semaine',2:'Client qui attend',3:'Prospect à relancer',4:'Dossier bloqué',5:'À faire'};
 function tierOf(it){
@@ -329,12 +330,13 @@ function mailTier(m,names){
   if(/^(re|aw|sv|r|tr|fw|fwd)\s*:/i.test(m.subject)||/\bcoc\b|quitus|ants|dreal|r[ée]ception|carte grise|\bsav\b|garantie|transport|livraison|panne|probl[èe]me/i.test(s))return 2;
   return 5;
 }
-/* Où va un sujet : 'action' (accueil), 'attente' (En attente d'Ahmed), 'client' (On attend le client), 'plus tard', ou null (pas pour Ahmed). */
+/* Où va un sujet : 'action' (accueil), 'attente' (En attente d'Ahmed), 'client' (On attend le client), 'jarvis' (Confié à J.A.R.V.I.S.), 'plus tard', ou null (pas pour Ahmed). */
 function laneOf(i){
   if(!mine(i)||i.idee||i.noAct||i.rien)return null;
   const ld=lateDays(i.date);
   if(i.tier===1&&(!i.date||i.date<=endWeek))return 'action'; // l'argent de la semaine ne sort jamais des actions
   if(i.mail)return ld>LATE_MAX?'attente':'action';
+  if(i.src==='prospects'&&JARVIS_ACT.test(i.act))return 'jarvis';
   if(WAITING.test(i.act))return 'client';
   if(i.date&&ld>LATE_MAX)return 'attente';
   if(i.date&&i.date<=today)return 'action';
@@ -546,7 +548,7 @@ function listOf(items,empty){return el('div',{class:'list'},...(items.length?ite
 /* ---------- Accueil : poste de pilotage ---------- */
 function home(all){
   const items=all.filter(eligible).sort(rank),top=items.slice(0,3),rest=items.length-top.length;
-  const D=dossiers(all),attente=all.filter(i=>i.lane==='attente').sort(rank),client=all.filter(i=>i.lane==='client').sort(rank);
+  const D=dossiers(all),attente=all.filter(i=>i.lane==='attente').sort(rank),client=all.filter(i=>i.lane==='client').sort(rank),jarv=all.filter(i=>i.lane==='jarvis').sort(rank);
   const money=items.filter(i=>i.tier===1).length,livrer=D.veh.filter(i=>i.si===4).length,blk=D.veh.filter(i=>i.blocked).length+D.sav.filter(i=>i.blocked).length;
   const proLate=D.pro.filter(i=>i.date&&lateDays(i.date)>0),V=S.d.ventes||{count:0,objectif:2},vc=V.count||0,vo=V.objectif||2;
   const parts=[];if(items.length)parts.push(items.length+' '+plural(items.length,'action','actions'));if(blk)parts.push(blk+' '+plural(blk,'blocage','blocages'));if(proLate.length)parts.push(proLate.length+' '+plural(proLate.length,'relance','relances')+' en retard');
@@ -573,6 +575,7 @@ function home(all){
       attente.some(i=>!i.mail)?el('div',{class:'list',style:'margin-bottom:8px'},linkRow('Trancher un par un',attente.filter(i=>!i.mail).length,()=>{S.triSkip.clear();S.triDone=null;S.pv={};openSheet({k:'tri'})},'warn')):null,
       listOf(attente.map(i=>taskRow(i)),'Rien en attente.')),
     section('On attend le client',client.length,el('span',{class:'c'},'· rien à faire de ton côté'),listOf(client.map(i=>taskRow(i)),'Personne.')),
+    jarv.length?section('Confié à J.A.R.V.I.S.',jarv.length,el('span',{class:'c'},'· il revient vers toi avec sa réponse'),listOf(jarv.map(i=>taskRow(i)),'Rien.')):null,
     section('Atelier et admin',D.veh.length,el('span',{class:'c'},'véhicules suivis'),
       pipe(VSTEPS,D.veh,s=>go('track',{tab:'veh',stage:s})),
       el('div',{class:'list',style:'margin-top:8px'},...sortDos(D.veh.filter(i=>i.blocked)).map(dosRow),
@@ -753,6 +756,18 @@ function regBody(){
           gs('setGrok',u.value.trim(),k.value.trim()).then(r=>{S.reg=r;render();toast('J.A.R.V.I.S. branché. Il va te dire un essai.')},e=>{S.reg={...R,wait:false};S.regErr=e.message;render()})}},'Brancher J.A.R.V.I.S.'))}
     else out.push(el('p',{style:'margin:0'},'Branché. Point de 8h et clients qui écrivent, du lundi au samedi, 8h-19h. Telegram ne prend le relais que si J.A.R.V.I.S. ne répond pas.'),
       el('button',{class:'warnb',disabled:!!R.wait,onclick:twice('regGo','Touche encore pour débrancher J.A.R.V.I.S.',()=>{S.reg={...R,wait:true};render();gs('grokOff').then(r=>{S.reg=r;render();toast('J.A.R.V.I.S. débranché.')},e=>{S.reg={err:e.message};render()})})},'Débrancher J.A.R.V.I.S.'))}
+  if(R.releve&&!S.jkey){const V=R.releve;out.push(el('h3',{style:'margin:18px 0 0'},'Relevés'),
+    el('p',{style:'margin:0'},'Dernier passage du moteur : '+(V.moteur||'aucun encore')+'. Il passe toutes les 5 minutes.'),
+    ...(V.canaux||[]).map(c=>el('p',{class:'lbl',style:'margin:0'},c.c+' : '+(c.ok?'relevé par J.A.R.V.I.S. le '+c.at:'coupé depuis le '+c.at+(c.n?' ('+c.n+')':'')))),
+    (V.canaux||[]).length?null:el('p',{class:'lbl',style:'margin:0'},'J.A.R.V.I.S. n’a encore envoyé aucun relevé.'))}
+  if(R.grok&&R.lbc&&!S.jkey){const L=R.lbc,go=(fn,m,ok)=>{S.regErr='';S.reg={...R,wait:true};render();gs(fn,...(m?[m]:[])).then(r=>{S.reg=r;render();if(ok)toast(ok)},e=>{S.reg={...R,wait:false};render();toast(e.message)})};
+    out.push(el('h3',{style:'margin:18px 0 0'},'Réponses Leboncoin'),
+      el('p',{style:'margin:0'},L.mode==='on'?'En marche. J.A.R.V.I.S. répond aux messages Leboncoin depuis contact@, sous le nom CARZ, signé « L’équipe CARZ ». Avec un numéro, il te dit d’appeler d’abord.':L.mode==='test'?'En test. Seuls tes messages contenant « test vue 360 » reçoivent une réponse. Les vrais clients ne reçoivent rien.':'Arrêt. Aucune réponse automatique aux clients Leboncoin.'),
+      el('p',{class:'lbl',style:'margin:0'},L.alias?'Adresse d’envoi contact@carz-france.fr : trouvée dans ton Gmail.':'Adresse d’envoi contact@carz-france.fr : pas encore dans ton Gmail. À ajouter avant le test.'),
+      L.alias?null:el('button',{disabled:!!R.wait,onclick:()=>go('lbcVerifier')},'Vérifier à nouveau'),
+      L.mode==='off'?el('button',{class:'primary',disabled:!!R.wait||!L.alias,onclick:()=>go('setLbc','test','En test : écris « test vue 360 » à ton annonce.')},'Passer en test'):null,
+      L.mode==='test'&&L.essai?el('button',{class:'primary',disabled:!!R.wait,onclick:twice('regLbcOn','Touche encore : J.A.R.V.I.S. répondra à tous les clients Leboncoin.',()=>go('setLbc','on','Réponses Leboncoin en marche.'))},'Mettre en marche pour tous'):null,
+      L.mode!=='off'?el('button',{class:'warnb',disabled:!!R.wait,onclick:twice('regLbcOff','Touche encore pour arrêter les réponses Leboncoin.',()=>go('setLbc','off','Réponses Leboncoin arrêtées.'))},'Arrêter les réponses'):null)}
   out.push(el('h3',{style:'margin:18px 0 0'},R.grok?'Telegram (secours)':'Telegram'));
 
   if(!R.tg)out.push(el('p',{style:'margin:0'},'Le bot te prévient sur ton téléphone et range ce que tu lui écris.'),
