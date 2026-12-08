@@ -1,6 +1,6 @@
 /* Mémoire de l'appli : l'interface s'ouvre sans attendre le réseau, puis se met à jour pour la fois suivante.
    Les données passent toujours par le moteur Google (jamais gardées ici). */
-const V='v360-20261207-1413-7c13597';
+const V='v360-20261208-1824-5082eda';
 const SHELL=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&k!=='v360-polices').map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

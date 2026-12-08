@@ -768,6 +768,31 @@ function regBody(){
       L.mode==='off'?el('button',{class:'primary',disabled:!!R.wait||!L.alias,onclick:()=>go('setLbc','test','En test : écris « test vue 360 » à ton annonce.')},'Passer en test'):null,
       L.mode==='test'&&L.essai?el('button',{class:'primary',disabled:!!R.wait,onclick:twice('regLbcOn','Touche encore : J.A.R.V.I.S. répondra à tous les clients Leboncoin.',()=>go('setLbc','on','Réponses Leboncoin en marche.'))},'Mettre en marche pour tous'):null,
       L.mode!=='off'?el('button',{class:'warnb',disabled:!!R.wait,onclick:twice('regLbcOff','Touche encore pour arrêter les réponses Leboncoin.',()=>go('setLbc','off','Réponses Leboncoin arrêtées.'))},'Arrêter les réponses'):null)}
+  // V21 : bot Perso (Grok), à part de J.A.R.V.I.S. Visible seulement si le moteur l'a.
+  if(R.perso&&!S.jkey){const Q=R.perso,go=(fn,a,ok)=>{S.regErr='';S.reg={...R,wait:true};render();gs(fn,...a).then(r=>{S.reg=r;render();if(ok)toast(ok)},e=>{S.reg={...R,wait:false};render();toast(e.message)})};
+    const newPk=()=>{S.reg={...R,wait:true};render();gs('persoCle').then(r=>{S.pkey=r.cle;regLoad()},e=>{S.reg={...R,wait:false};render();toast(e.message)})};
+    out.push(el('h3',{style:'margin:18px 0 0'},'Bot Perso'));
+    if(S.pkey)out.push(el('p',{style:'margin:0'},'Clé du bot Perso créée. Copie-la et colle-la dans le secret du bot Perso. Elle ne s’affichera plus.'),
+      el('textarea',{id:'pkeyBox',class:'in',readonly:'',rows:'3',spellcheck:'false','aria-label':'Clé du bot Perso',style:'font-family:ui-monospace,monospace;font-size:14px;word-break:break-all;resize:none',onfocus:e=>e.target.select(),onclick:e=>e.target.select()},S.pkey),
+      el('button',{class:'primary',onclick:()=>copyText(S.pkey,()=>toast('Clé copiée.'),()=>{const b=$('pkeyBox');if(b){b.focus();b.select()}toast('Copie bloquée ici. La clé est sélectionnée : Cmd+C, ou touche longuement puis Copier.')})},'Copier la clé'),
+      el('button',{onclick:()=>{S.pkey=null;render()}},'C’est collé dans Grok'));
+    else if(!Q.cle)out.push(el('p',{style:'margin:0'},'Le bot Perso te dit le point perso de 7h30, tous les jours. J.A.R.V.I.S. ne voit rien du perso.'),
+      step(1,'Crée le fichier Perso (privé) et la clé du bot Perso.'),el('button',{class:'primary',disabled:!!R.wait,onclick:newPk},'Créer le fichier et la clé'));
+    else{out.push(el('p',{style:'margin:0'},'Clé du bot Perso créée le '+Q.cle+'.'),
+        Q.fichier?el('a',{href:Q.fichier,target:'_blank',rel:'noopener',class:'lbl'},'Ouvrir le fichier Perso (privé)'):null);
+      if(!Q.hook){const u=el('input',{class:'in',type:'url',autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:'Adresse du webhook du bot Perso (https://…)','aria-label':'Adresse du webhook du bot Perso'}),
+          k=el('input',{class:'in',type:'password',autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:'Clé du webhook du bot Perso','aria-label':'Clé du webhook du bot Perso'});
+        out.push(step(2,'Dans Grok, routine du bot Perso, déclencheur Webhook : copie l’adresse, colle-la ici. Puis la clé du webhook.'),u,k,
+          el('button',{class:'primary',disabled:!!R.wait,onclick:()=>{if(!u.value.trim()){u.focus();return}if(!k.value.trim()){k.focus();return}go('setPersoHook',[u.value.trim(),k.value.trim()],'Bot Perso branché. Il va te dire un essai.')}},'Brancher le bot Perso'))}
+      else{out.push(el('p',{style:'margin:0'},Q.bascule==='fait'?'Branché. WhatsApp perso et iCloud passent par lui seul.':Q.bascule==='double'?'Branché. Double relevé en cours : J.A.R.V.I.S. et le bot Perso relèvent le perso, seul le bot Perso te le dit.':'Branché. Point perso à 7h30, tous les jours. S’il ne répond pas, un mail te l’envoie à 8h.'),
+          ...(Q.canaux||[]).map(c=>el('p',{class:'lbl',style:'margin:0'},c.c+' : '+(c.ok?'relevé le '+c.at:'coupé depuis le '+c.at+(c.n?' ('+c.n+')':'')))),
+          (Q.canaux||[]).length?null:el('p',{class:'lbl',style:'margin:0'},'Le bot Perso n’a encore envoyé aucun relevé.'),
+          Q.bascule===''?el('button',{disabled:!!R.wait,onclick:twice('regPbD','Touche encore : 2 jours de double relevé commencent.',()=>go('persoBascule',['double'],'Double relevé commencé.'))},'Commencer le double relevé'):null,
+          Q.bascule==='double'?el('button',{class:'primary',disabled:!!R.wait,onclick:twice('regPbF','Touche encore : J.A.R.V.I.S. ne relèvera plus WhatsApp perso ni iCloud.',()=>go('persoBascule',['fait'],'Le perso passe au bot Perso.'))},'Retirer le perso de J.A.R.V.I.S.'):null,
+          Q.bascule?el('button',{class:'warnb',disabled:!!R.wait,onclick:twice('regPbA','Touche encore pour revenir en arrière.',()=>go('persoBascule',[''],'Bascule annulée.'))},'Revenir en arrière'):null,
+          el('button',{class:'warnb',disabled:!!R.wait,onclick:twice('regPbOff','Touche encore pour débrancher le bot Perso.',()=>go('persoHookOff',[],'Bot Perso débranché.'))},'Débrancher le bot Perso'))}
+      out.push(el('button',{class:'warnb',disabled:!!R.wait,onclick:twice('regPk','Touche encore : l’ancienne clé ne marchera plus.',newPk)},'Changer la clé du bot Perso'))}
+  }
   out.push(el('h3',{style:'margin:18px 0 0'},R.grok?'Telegram (secours)':'Telegram'));
 
   if(!R.tg)out.push(el('p',{style:'margin:0'},'Le bot te prévient sur ton téléphone et range ce que tu lui écris.'),
