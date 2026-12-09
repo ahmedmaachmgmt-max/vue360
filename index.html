@@ -478,6 +478,9 @@ body.ord .sheet{left:auto;width:min(600px,100vw);border-left:1px solid var(--lin
 body.ord .toast{left:50%;right:auto;bottom:56px;width:auto;max-width:760px;transform:translate(-50%,16px);font-family:Switzer,"Helvetica Neue",Arial,sans-serif;background:#F4F2EC;color:#0B1D22;border-radius:14px;padding:8px 10px 8px 18px;z-index:70}
 body.ord.ojour .toast{background:#0B1D22;color:#fff}
 body.ord .toast.show{transform:translate(-50%,0)}
+#ord .gestes{flex-wrap:wrap}
+#ord .gestes button{white-space:nowrap}
+#ord .fiche dl{grid-template-columns:190px 1fr}
 #ordPill{position:fixed;top:14px;right:16px;z-index:20;min-height:40px;padding:0 14px;font-size:14px}
 #ordPill[hidden]{display:none}
 @media (max-width:1099px){#ordPill{display:none}}
@@ -577,7 +580,7 @@ function donnees(all) {
   const items = all.filter(A.eligible).sort(A.rank), D = A.dossiers(all);
   const attente = all.filter(i => i.lane === 'attente').sort(A.rank);
   const autres = [...all.filter(i => i.lane === 'client').map(i => [i, 'Client']), ...all.filter(i => i.lane === 'jarvis').map(i => [i, 'J.A.R.V.I.S.']),
-    ...all.filter(i => i.who === 'Saël' && !i.noAct && i.lane !== 'client' && i.lane !== 'jarvis').map(i => [i, 'Saël'])]
+    ...all.filter(i => (i.who === 'Saël' || i.who === 'Angelina') && !i.noAct && i.lane !== 'client' && i.lane !== 'jarvis').map(i => [i, i.who])]
     .sort((a, b) => (a[0].date || 9e15) - (b[0].date || 9e15));
   const blk = D.veh.filter(i => i.blocked).length + D.sav.filter(i => i.blocked).length;
   return { items, D, attente, autres, blk };
@@ -598,7 +601,8 @@ function hero(it) {
   return '<div class="hero nav" data-nav="' + id + '"><div class="fond"></div>' + COCHE + '<div class="niv">' + ico(rubOf(it)) + niv + '</div><div class="t">' + esc(titre(it)) + '</div>' +
     (it.ctx ? '<div class="s">' + esc(it.ctx) + '</div>' : '') + '<div class="dep">' + esc(w) + '</div><div class="pq">' + esc(POURQUOI(it) + (it.note ? ' ' + it.note + '.' : '')) + '</div>' +
     '<div class="gestes"><button class="plein" data-g="F" data-id="' + id + '">' + (it.mail ? 'Fait, archiver' : it.noAct ? 'Définir la suite' : 'Fait') + '</button>' +
-    (it.mail ? '' : '<button data-g="D" data-id="' + id + '">Demain</button>') + '<button data-g="O" data-id="' + id + '">Ouvrir</button>' + trois(it.id) + '</div></div>';
+    (it.mail ? '' : '<button data-g="D" data-id="' + id + '">Demain</button>') + '<button data-g="O" data-id="' + id + '">Ouvrir</button>' +
+    (A.confiables(it)[0] ? '<button data-conf="' + esc(A.confiables(it)[0]) + '" data-id="' + id + '">Confier à ' + esc(A.confiables(it)[0]) + '</button>' : '') + trois(it.id) + '</div></div>';
 }
 function suite(it) {
   const [w, late] = A.whenInfo(it), id = esc(it.id);
@@ -660,7 +664,7 @@ function renderPro(all) {
     '<div class="carte"><div class="tete"><span class="ic">' + ico('suivi') + '</span><h3>Suivi</h3></div><ul class="sys rgs">' +
       rangee('Prospects' + (proLate ? ' · ' + proLate + ' en retard' : ''), D.pro.length, 'pro', proLate ? 'warn' : '') + rangee('SAV ouverts', D.sav.length, 'sav', D.sav.some(i => i.blocked) ? 'bad' : '') +
       rangee('Cartes grises en cours', D.cg.length, 'cg') + rangee('Plus tard', later, 'later') + rangee('Idées', idees, 'idees') + rangee('À valider au Journal', dec.length, 'dec', dec.length ? 'warn' : '') + '</ul></div>',
-    '<div class="carte"><div class="tete"><span class="ic">' + ico('autres') + '</span><h3>Chez les autres<small>Client, J.A.R.V.I.S., Saël : chacun revient à sa date</small></h3><span class="cpt">' + autres.length + '</span></div><ul class="lignes">' +
+    '<div class="carte"><div class="tete"><span class="ic">' + ico('autres') + '</span><h3>Chez les autres<small>Client, J.A.R.V.I.S., Saël, Angelina : chacun revient à sa date</small></h3><span class="cpt">' + autres.length + '</span></div><ul class="lignes">' +
       (autres.length ? autres.slice(0, O.vus.autres ? 99 : 5).map(([i, q]) => ligne(i, { btn: 'Arrivé', qui: q })).join('') + (autres.length > 5 && !O.vus.autres ? '<li class="encore"><button class="plus" data-plus="autres">+ ' + pl(autres.length - 5, 'autre', 'autres') + '</button></li>' : '') : '<li class="encore">Personne.</li>') + '</ul></div>',
     systeme()];
   $('oC3').innerHTML = c3.join('');
@@ -785,6 +789,9 @@ const DATES = [['Aujourd’hui', 0], ['Demain', 1], ['Lundi', 'mon'], ['Dans 7 j
 const dateFr = s => { const d = A.pd ? A.pd(s) : new Date(s + 'T12:00:00'); return d ? d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : s; };
 function reporter(it, ch, txt) { fermerModal(); anim(it.id, false, () => A.write(it, ch, txt)); }
 
+/* V25 : confier à Saël ou Angelina (le sujet sort de la liste et passe dans « Chez les autres » ; un mail devient une tâche à son nom). */
+function confier(it, q) { fermerMenu(); if (A.confiables(it).indexOf(q) < 0) return; anim(it.id, false, () => A.confier(it, q)); }
+
 /* ---------- Gestes Perso (fichier Perso, jamais le Journal CARZ) ---------- */
 function pgeste(code, g, date) {
   const s = ptrouver(code); if (!s || O.anim) return;
@@ -820,8 +827,8 @@ function renderMenu() {
     if (M.sub === 'rep') h = '<div class="titre">Reporter à</div>' + REPORTS().map((r, i) => '<button data-mq="' + i + '">' + r[0] + '</button>').join('') +
       '<div class="sep"></div><div class="date"><input type="date" id="oMDate" value="' + A.dayOpt(7) + '" aria-label="Choisir la date"><button data-ma="date">OK</button></div><div class="sep"></div><button data-ma="retour">Retour</button>';
     else h = b('ouvrir', 'ouvrir', 'Ouvrir la fiche') + '<div class="sep"></div>' +
-      (it.mail ? '' : b('rep', 'reporter', 'Reporter à une date')) + (it.mail ? '' : b('preciser', 'preciser', 'Préciser la suite')) + (it.mail ? '' : b('consigne', 'consigne', 'Donner une consigne')) +
-      (!it.mail && it.who !== 'Saël' ? b('sael', 'sael', 'Confier à Saël') : '') + (it.clear && !it.noAct ? b('rien', 'rien', 'Fait, rien à suivre') : '') +
+      (it.mail ? '' : b('rep', 'reporter', 'Reporter à une date')) + (it.mail ? '' : b('preciser', 'preciser', 'Préciser la suite')) + b('consigne', 'consigne', 'Donner une consigne') +
+      A.confiables(it).map(q => '<button data-ma="conf" data-q="' + esc(q) + '">' + ico('sael') + 'Confier à ' + esc(q) + '</button>').join('') + (it.clear && !it.noAct ? b('rien', 'rien', 'Fait, rien à suivre') : '') +
       (it.mail ? b('archiver', 'retirer', 'Archiver le mail') : it.close ? b('clore', 'retirer', it.closeLbl) : it.drop ? b('drop', 'retirer', it.dropLbl === 'Perdu' ? 'Prospect perdu' : 'Abandonner') : '');
   }
   m.innerHTML = h; m.classList.add('on');
@@ -847,7 +854,7 @@ function actionMenu(a, el) {
   if (a === 'ouvrir') return ouvrir(it.id);
   if (a === 'preciser') return ouvrir(it.id, 'preciser');
   if (a === 'consigne') return ouvrir(it.id, 'consigne');
-  if (a === 'sael') return anim(it.id, false, () => A.write(it, { who: 'Saël' }, 'Confié à Saël'));
+  if (a === 'conf') return confier(it, el.dataset.q);
   if (a === 'rien') return anim(it.id, true, () => A.write(it, { action: '' }, 'Fait, rien à suivre'));
   if (a === 'archiver') return anim(it.id, true, () => A.mailDone(it));
   if (a === 'clore') return anim(it.id, true, () => A.write(it, it.close, it.closeLbl));
@@ -866,7 +873,7 @@ function ficheCarz(M) {
   if (!it) return '<div class="lbl">Sujet</div><h4>Ce sujet est traité ou a changé.</h4><div class="gestes"><span style="flex:1"></span><button data-a="fermer">Fermer</button></div>';
   const [w, late] = A.whenInfo(it), lp = A.lpOf(it), v = A.vehOf(lp), f = M.f, id = esc(it.id);
   const rows = [['Détail', it.ctx], ['Note', it.note], ['Quand', w + (late ? ' (en retard)' : '')], ['Étape', it.steps ? it.steps[it.si] + (it.blocked ? ' · ' + it.blocked : '') : it.tag],
-    ['Qui', it.who && it.who !== 'Ahmed' ? it.who : ''], ['Client', v ? v.client : it.client], ['Téléphone', it.tel], ['Immat', v && v.immat], ['Châssis', v && v.chassis], ['Fournisseur', v && v.fournisseur]]
+    ['Qui', it.who && it.who !== 'Ahmed' ? it.who : ''], ['Client', v ? v.client : it.client], ['Téléphone', it.tel], ...A.vehLignes(v), ['Fournisseur', v && v.fournisseur]]
     .filter(r => r[1]);
   let zone = '';
   if (M.mode === 'fait') zone = '<label class="lbl" for="oTa">Fait. Et ensuite ?</label><textarea id="oTa" data-in="a" placeholder="Ex. envoyer la proposition">' + esc(f.a) + '</textarea><div class="lbl">Pour quand</div>' + puces(f.d, 'dd', DATES) +
@@ -879,7 +886,8 @@ function ficheCarz(M) {
   else if (M.mode === 'consigne') zone = '<label class="lbl" for="oTa">Consigne pour J.A.R.V.I.S. et Claude (écrite au Journal)</label><textarea id="oTa" data-in="c" placeholder="Ex. rappelle-le demain matin, il préfère après 10 h.">' + esc(f.c) + '</textarea>' +
     '<div class="gestes"><button class="plein" data-a="okcons">Envoyer</button><span style="flex:1"></span><button data-a="annmode">Retour</button></div>';
   else zone = '<div class="gestes"><button class="plein" data-a="ffait">' + (it.mail ? 'Fait, archiver' : it.noAct ? 'Définir la suite' : 'Fait') + '</button>' +
-    (it.mail ? '' : '<button data-a="fdemain">Demain</button><button data-a="mode" data-v="reporter">Reporter</button><button data-a="mode" data-v="preciser">Préciser</button><button data-a="mode" data-v="consigne">Consigne</button>') +
+    (it.mail ? '' : '<button data-a="fdemain">Demain</button><button data-a="mode" data-v="reporter">Reporter</button><button data-a="mode" data-v="preciser">Préciser</button>') + '<button data-a="mode" data-v="consigne">Consigne</button>' +
+    A.confiables(it).map(q => '<button data-conf="' + esc(q) + '" data-id="' + id + '">Confier à ' + esc(q) + '</button>').join('') +
     trois(it.id) + '<span style="flex:1"></span><button data-a="fermer">Fermer</button></div>';
   const c = A.chatFor(it), dos = it.src === 'dossiers' ? it : A.dosOf(it);
   const liens = [it.tel ? '<a href="tel:' + esc(String(it.tel).replace(/\s/g, '')) + '">Appeler ' + esc(it.tel) + '</a>' : '', it.mail && it.mail.url ? '<a href="' + esc(it.mail.url) + '" target="_blank" rel="noopener">Ouvrir le mail</a>' : '',
@@ -1003,6 +1011,7 @@ root.addEventListener('click', e => {
   if (!c('#oMenu')) fermerMenu();
   if ((b = c('[data-vb]'))) { if (O.vue !== b.dataset.vb) { O.vue = b.dataset.vb; O.vus = {}; O.sel = 0; if (O.vue === 'perso') chargerPerso(true); A.render(); root.querySelectorAll('.col').forEach(x => { x.classList.remove('entre'); void x.offsetWidth; x.classList.add('entre'); }); } return; }
   if ((b = c('[data-tb]'))) { O.theme = b.dataset.tb; LS('v360theme', O.theme); return A.render(); }
+  if ((b = c('[data-conf]'))) { const it = trouver(b.dataset.id); fermerModal(); return it && confier(it, b.dataset.conf); }
   if ((b = c('[data-g]'))) return geste(b.dataset.g, b.dataset.id);
   if ((b = c('[data-pg]'))) return pgeste(b.dataset.pc, b.dataset.pg);
   if ((b = c('[data-po]'))) return pouvrir(b.dataset.po);
@@ -1045,7 +1054,7 @@ function action(a, b, e) {
     case 'okcons': {
       if (!it) return; const v = M.f.c.trim(); if (!v) return $('oTa').focus();
       fermerModal(); A.toast('Envoi de la consigne…');
-      return A.gs('writeConsigne', it.ctx || it.title || '', it.act, v).then(() => A.toast('Consigne notée au Journal pour J.A.R.V.I.S. et Claude.'), x => A.toast('Consigne pas envoyée : ' + x.message));
+      return A.gs('writeConsigne', it.mail ? 'Mail de ' + String(it.mail.from || '').replace(/\s*<.*$/, '') : it.ctx || it.title || '', it.act, v).then(() => A.toast('Consigne notée au Journal pour J.A.R.V.I.S. et Claude.'), x => A.toast('Consigne pas envoyée : ' + x.message));
     }
     case 'claude': if (it) { const ch = A.chatFor(it); A.copyText('Action à exécuter : ' + it.act + '\nDossier : ' + (it.ctx || '-') + '\nAide-moi à la faire maintenant, étape par étape.'); A.gs('logAct', 'Chat Claude', ch[0], it.act).catch(() => {}); } return;
     case 'avancement': if (!it) return; fermerModal(); return A.openSheet({ k: 'dos', id: it.id });
@@ -1133,7 +1142,7 @@ const MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','
 function el(t,a,...k){const e=document.createElement(t);if(a)for(const x in a){const v=a[x];if(v==null||v===false)continue;if(x==='class')e.className=v;else if(x==='html')e.innerHTML=v;else if(x.startsWith('on'))e.addEventListener(x.slice(2),v);else e.setAttribute(x,v===true?'':v)}for(const c of k.flat(9)){if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(c))}return e}
 function pd(s){s=(s||'').trim();let m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s);if(m)return new Date(+m[3],+m[2]-1,+m[1]);m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);if(m)return new Date(+m[1],+m[2]-1,+m[3]);return null}
 function hash(s){let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return 'i'+(h>>>0).toString(36)}
-function who(w){w=(w||'').trim();if(/sa[eë]l|sahel/i.test(w))return 'Saël';if(/ahmed/i.test(w))return 'Ahmed';if(/grok|jarvis|j\.a\.r/i.test(w))return 'J.A.R.V.I.S.';return w}
+function who(w){w=(w||'').trim();if(/sa[eë]l|sahel/i.test(w))return 'Saël';if(/ang[eé]lina/i.test(w))return 'Angelina';if(/ahmed/i.test(w))return 'Ahmed';if(/grok|jarvis|j\.a\.r/i.test(w))return 'J.A.R.V.I.S.';return w}
 function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function addDays(n){const d=new Date(today);d.setDate(d.getDate()+n);return d}
 function monday(){const d=new Date(today);d.setDate(d.getDate()+(((8-d.getDay())%7)||7));return d}
@@ -1247,6 +1256,35 @@ function build(){
   return out.filter(o=>!S.gone.has(o.id));
 }
 function mine(i){return i.who==='Ahmed'||!i.who}
+/* V25 : à qui confier un sujet. Saël : commercial, jamais la compta ni la trésorerie. Angelina : administratif, jamais un client.
+   Le Journal privé (Tâches perso) n'est vu que d'Ahmed : rien à confier. Ordre : la personne la plus logique d'abord. */
+const COMPTA=/compta|factur|pennylane|\btva\b|justificatif|livre de police|tr[ée]so|banque|qonto|\bcmb\b|cr[ée]dit|\bpr[êe]t\b|urssaf|imp[ôo]t|salaire|\bsie\b|taxe/i;
+function confiables(it){
+  if(!it||it.src==='tachesPriv'||it.idee||it.noAct&&!it.mail)return [];
+  const s=[it.act,it.ctx,it.title,it.mail&&it.mail.from].join(' ');
+  const client=it.src==='prospects'||it.src==='sav'||!!(it.mail&&it.mail.lbc)||((it.tier===1||it.tier===2)&&it.tl!=='Mail d’un pro');
+  const sael=!COMPTA.test(s)&&!OUT.test(s),ang=!client&&it.src!=='prospects';
+  return (client?[sael&&'Saël',ang&&'Angelina']:[ang&&'Angelina',sael&&'Saël']).filter(q=>q&&q!==it.who);
+}
+async function confier(it,q){
+  if(!it.mail)return write(it,{who:q},'Confié à '+q);
+  S.busy[it.id]=true;await bye(it.id);leave(it);render();toast('Confié à '+q+'.');
+  try{const r=await gs('mailConfier',it.mail.id,q,it.mail.from,it.mail.subject);delete S.busy[it.id];
+    toast('Confié à '+q+' : tâche à son nom, mail archivé.',()=>gs('mailConfierUndo',it.mail.id,r.row,r.cle).then(()=>{toast('Annulé : mail remis dans la boîte.');load()},e=>toast('Échec : '+e.message)));load();return true}
+  catch(e){S.gone.delete(it.id);delete S.busy[it.id];render();toast('Pas confié : '+e.message)}
+}
+/* V25 : fiche véhicule. Immatriculation française (SIV ou ancien format), WW provisoire ou étrangère ; date et km lisibles. */
+function immatInfo(v){const im=String(v&&v.immat||'').trim(),pays=/\(([A-Z]{1,3})\)\s*$/.exec(im),x=im.replace(/\s*\([^)]*\)\s*$/,'');
+  if(!x)return v&&v.ww?'pas encore de plaque définitive':'';
+  if(/^WW[\s-]?\d{3}[\s-]?[A-Z]{2}$/i.test(x))return 'WW provisoire';
+  if(pays)return 'étrangère ('+pays[1]+')';
+  if(/^[A-HJ-NP-TV-Z]{2}[\s-]?\d{3}[\s-]?[A-HJ-NP-TV-Z]{2}$/i.test(x))return 'française';
+  if(/^\d{1,4}\s?[A-Z]{1,3}\s?(\d{2}|2A|2B|97\d)$/i.test(x))return 'française (ancien format)';
+  return 'étrangère';}
+function mecTxt(s){s=String(s||'').trim();if(/^\d{5}$/.test(s)){const d=new Date(1899,11,30);d.setDate(d.getDate()+Number(s));return d.toLocaleDateString('fr-FR')}return s}
+function kmTxt(s){s=String(s||'').trim();return s?(/km/i.test(s)?s:s+' km'):''}
+function vehLignes(v){if(!v)return [];const o=immatInfo(v);
+  return [['Immat',v.immat?v.immat+(o?' · '+o:''):'non renseignée'],['WW',v.ww||''],['1re mise en circulation',mecTxt(v.mec)||'non renseignée'],['Km à la vente',kmTxt(v.km)||'non renseigné'],['Châssis',v.chassis||'']];}
 const CHATS={}; // rempli par le serveur (S.d.chats) : les liens des chats Claude ne sont pas dans l'interface publique
 function chatFor(it){return chatPick(it)||CHATS.pilot||['Claude','']}
 function chatPick(it){const s=(it.act+' '+it.ctx).toLowerCase();if(it.src==='cg'||/quitus|carte grise|\bants\b|immatric|\bcoc\b/.test(s))return CHATS.cg;if(/compta|facture|pennylane|\btva\b|justificatif|livre de police/.test(s))return CHATS.compta;if(it.src==='prospects'||it.tier===1||it.tier===3)return CHATS.ventes;if(/annonce|vroomiz/.test(s))return CHATS.annonce;if(/\bsite\b|webflow/.test(s))return CHATS.site;return CHATS.pilot}
@@ -1328,8 +1366,8 @@ function extras(it){
     dos&&!(S.sheet&&S.sheet.id===dos.id)?el('button',{onclick:()=>openSheet({k:'dos',id:dos.id})},'Fiche LP'+dos.lp):null,
     (it.src==='prospects'||it.src==='sav')&&!(S.sheet&&S.sheet.id===it.id)?el('button',{onclick:()=>openSheet({k:'dos',id:it.id})},'Fiche'):null,
     it.mail?null:el('a',{href:c[1]?'https://claude.ai/chat/'+c[1]:'https://claude.ai/new',target:'_blank',rel:'noopener',onclick:()=>{copyText(txt);gs('logAct','Chat Claude',c[0],it.act).catch(()=>{})}},'Claude'),
-    !it.mail&&it.who!=='Saël'?el('button',{disabled:busy,onclick:()=>write(it,{who:'Saël'},'Confié à Saël')},'Confier à Saël'):null,
-    it.mail?null:el('button',{class:S.panel==='cons'?'on':'',onclick:()=>{S.panel=S.panel==='cons'?null:'cons';render()}},'Consigne J.A.R.V.I.S.'),
+    ...confiables(it).map(q=>el('button',{disabled:busy,onclick:()=>confier(it,q)},'Confier à '+q)),
+    el('button',{class:S.panel==='cons'?'on':'',onclick:()=>{S.panel=S.panel==='cons'?null:'cons';render()}},'Consigne J.A.R.V.I.S.'),
     it.drop?el('button',{class:'warnb',disabled:busy,onclick:()=>write(it,it.drop,it.dropLbl)},it.dropLbl):null];
 }
 function dateChips(cur,set){return el('div',{class:'opt'},...DAYS.map(([l,k])=>el('button',{class:dayOpt(k)===cur?'on':'',onclick:()=>{set(dayOpt(k));render()}},l)))}
@@ -1407,7 +1445,7 @@ function home(all){
   const k=(v,l,s,on,bad)=>el('button',{class:'kc'+(bad?' bad':'')+(v===0?' zero':''),onclick:on},el('span',{class:'v num'},typeof v==='number'?String(v):v),el('span',{class:'l'},l),s?el('span',{class:'s'},s):null);
   const scrollId=id=>()=>{const n=$(id);if(n)n.scrollIntoView({behavior:'smooth',block:'start'})};
   const mois=MOIS[today.getMonth()];
-  const later=all.filter(i=>i.lane==='plus tard'),sael=all.filter(i=>i.who==='Saël'&&!i.noAct),idees=all.filter(i=>i.idee),dec=S.d.decisions||[];
+  const later=all.filter(i=>i.lane==='plus tard'),sael=all.filter(i=>(i.who==='Saël'||i.who==='Angelina')&&!i.noAct),idees=all.filter(i=>i.idee),dec=S.d.decisions||[];
   const accts=S.d.bank||[],tot=accts.reduce((s,a)=>s+(parseFloat(a.balance)||0),0);
   // V22 : moteur arrêté (plus de rappels ni de J.A.R.V.I.S.) : dit en premier, avec un seul geste.
   const M=S.d.moteur||{};
@@ -1442,7 +1480,7 @@ function home(all){
         linkRow('Tous les prospects',D.pro.length,()=>go('track',{tab:'pro',stage:null})))),
     section('Le reste',null,null,el('div',{class:'list'},
       linkRow('Plus tard',later.length,()=>go('list',{list:'later'})),
-      linkRow('Chez Saël',sael.length,()=>go('list',{list:'sael'})),
+      linkRow('Chez Saël et Angelina',sael.length,()=>go('list',{list:'sael'})),
       linkRow('Idées',idees.length,()=>go('list',{list:'idees'})),
       linkRow('À valider au Journal',dec.length,()=>go('list',{list:'dec'}),dec.length?'warn':null),
       el('div',{class:'item'},el('button',{class:'link',onclick:()=>{S.money=!S.money;try{localStorage.setItem('v360money',S.money?'1':'')}catch(e){}render()}},'Trésorerie',
@@ -1456,7 +1494,7 @@ function home(all){
 function listView(all){
   const back=el('button',{class:'ghost back',onclick:()=>go('home')},ico('back'),'Accueil');
   const L={others:['Autres actions',all.filter(eligible).sort(rank).slice(3)],later:['Plus tard',all.filter(i=>i.lane==='plus tard').sort((a,b)=>(a.date||9e15)-(b.date||9e15))],
-    sael:['Chez Saël',all.filter(i=>i.who==='Saël'&&!i.noAct).sort(rank)],idees:['Idées',all.filter(i=>i.idee)]}[S.list];
+    sael:['Chez Saël et Angelina',all.filter(i=>(i.who==='Saël'||i.who==='Angelina')&&!i.noAct).sort(rank)],idees:['Idées',all.filter(i=>i.idee)]}[S.list];
   if(S.list==='dec'){const dec=(S.d.decisions||[]).slice().reverse().slice(0,40);
     return [back,section('À valider au Journal',dec.length,null,listOf(dec.map(x=>{const id='d'+x.row,it={id,src:'journal',row:x.row,key:x.mission,act:x.decision||x.mission,ctx:x.dossier},busy=!!S.busy[id];
       return el('div',{class:'item','data-id':id},el('div',{style:'padding:14px 16px;display:flex;flex-direction:column;gap:8px'},el('div',{style:'font-weight:500'},x.decision||x.mission),
@@ -1495,7 +1533,8 @@ function searchView(q,all){
 /* ---------- Fiches ---------- */
 function copyDd(val){return val?el('button',{class:'mono',onclick:e=>{const b=e.currentTarget,o=b.textContent;copyText(val,()=>{b.textContent='Copié';setTimeout(()=>b.textContent=o,1200)})}},val):'—'}
 function vehKv(v,it){
-  const rows=[['Client',v?v.client:it&&it.client],['Immat',v&&copyDd(v.immat)],['Châssis',v&&copyDd(v.chassis)],['WW',v&&v.ww?copyDd(v.ww):null],['Fournisseur',v&&v.fournisseur],['Vente',v&&(v.vente||v.signature)]].filter(r=>r[1]);
+  const cp=(k,x)=>!x||/non renseign/.test(x)?x:k==='Immat'?el('span',null,copyDd(v.immat),immatInfo(v)?' · '+immatInfo(v):''):k==='WW'||k==='Châssis'?copyDd(x):x;
+  const rows=[['Client',v?v.client:it&&it.client],...vehLignes(v).map(([k,x])=>[k,cp(k,x)]),['Fournisseur',v&&v.fournisseur],['Vente',v&&(v.vente||v.signature)]].filter(r=>r[1]);
   return rows.length?el('dl',{class:'kv'},...rows.flatMap(([k,x])=>[el('dt',null,k),el('dd',null,x)])):null;
 }
 function timeline(it){
@@ -1536,7 +1575,8 @@ function triBody(all){
       el('button',{onclick:()=>gw({date:iso(today)},'Gardé pour aujourd’hui.')},'Aujourd’hui'),
       el('button',{onclick:()=>gw({date:dayOpt('mon')},'Reporté à lundi.')},'Lundi'),
       el('button',{onclick:()=>gw({date:dayOpt(7)},'Reporté de 7 jours.')},'Dans 7 jours'),
-      it.drop?el('button',{class:'ghost',style:'color:var(--bad)',onclick:()=>gw(it.drop,it.dropLbl+'.')},it.dropLbl):el('button',{onclick:()=>gw({who:'Saël'},'Confié à Saël.')},'Confier à Saël'),
+      it.drop?el('button',{class:'ghost',style:'color:var(--bad)',onclick:()=>gw(it.drop,it.dropLbl+'.')},it.dropLbl):null,
+      ...(it.mail?[]:confiables(it).map(q=>el('button',{onclick:()=>gw({who:q},'Confié à '+q+'.')},'Confier à '+q))),
       el('button',{class:'ghost',onclick:()=>{S.triDone=null;S.triSkip.add(it.id);render()}},'Passer')),
     S.triDone===it.id?el('div',{class:'card1'},el('label',{class:'lbl'},'C’est fait. Quelle est la suite ?'),a,dateChips(S.pv.d,v=>S.pv.d=v),
       el('div',{class:'grp two'},el('button',{class:'primary',onclick:()=>{if(!(S.pv.a||'').trim()){a.focus();return}gw({action:S.pv.a.trim(),date:S.pv.d},'Fait, suite notée.');S.pv={}}},'Enregistrer'),
@@ -1807,7 +1847,7 @@ document.addEventListener('visibilitychange',()=>{if(idle())load()});
 try{S.money=!!localStorage.getItem('v360money')}catch(e){}
 if(window.SNAP&&window.SNAP.sheets){S.d=window.SNAP;S.at=window.SNAP.at||Date.now();S.stale=true}
 /* V24 : écran ordinateur (Ordinateur.html). S'il manque (ancien moteur), l'écran actuel reste seul. */
-const ORD=window.ORD_INIT?window.ORD_INIT({S,write,mailDone,gs,toast,load,render,openSheet,build,eligible,rank,TIERS,whenInfo,lateDays,dossiers,dayOpt,iso,pd,today,eur,lpOf,dosOf,vehOf,chatFor,copyText,norm,MOIS,PART}):null;
+const ORD=window.ORD_INIT?window.ORD_INIT({S,write,mailDone,confiables,confier,vehLignes,gs,toast,load,render,openSheet,build,eligible,rank,TIERS,whenInfo,lateDays,dossiers,dayOpt,iso,pd,today,eur,lpOf,dosOf,vehOf,chatFor,copyText,norm,MOIS,PART}):null;
 render();load();
 })();
 </script>
