@@ -244,7 +244,7 @@ let key=get('v360key');
 const V=window.V360={
   call(fn,a){
     if(!ok(key)){V.lock();return Promise.reject({message:'clé manquante'})}
-    const ac=new AbortController(),t=setTimeout(()=>ac.abort(),45000);
+    const ac=new AbortController(),t=setTimeout(()=>ac.abort(),fn==='getMails'?100000:45000); // V23 : la première lecture des mails du matin peut dépasser 45 s
     return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:key,fn,a:a||[]}),signal:ac.signal})
       .then(r=>{clearTimeout(t);return r.json()},()=>{clearTimeout(t);throw {message:'Pas de réseau. Réessaie dans un instant.'}})
       .then(j=>{if(j&&j.ok)return j.r;const m=(j&&j.e)||'réponse vide';if(/clé refusée/.test(m))V.lock('Cette clé ne marche plus. Recolle la nouvelle clé.');throw {message:m}});
@@ -880,7 +880,7 @@ function render(){
   if(fv){fo.replaceChildren(...fv.flat(9).filter(Boolean));fo.classList.add('on')}else fo.classList.remove('on');
   document.body.style.overflow=sv||fv?'hidden':'';document.body.classList.toggle('lay',!!sv&&!fv);document.body.classList.toggle('foc',!!fv&&!sv);
   const hm=new Date(S.at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
-  $('fresh').textContent=(S.stale?'Données de '+hm+', mise à jour en cours…':'À jour à '+hm+(S.d.ms&&S.d.ms.total?' · chargé en '+(S.d.ms.total/1000).toFixed(1).replace('.',',')+' s':''))+(S.d.mailErr?' · Mails : '+S.d.mailErr:'');
+  $('fresh').textContent=(S.stale?'Données de '+hm+', mise à jour en cours…':'À jour à '+hm+(S.d.ms&&S.d.ms.total?' · chargé en '+(S.d.ms.total/1000).toFixed(1).replace('.',',')+' s':''))+(S.d.mailErr?' · Mails : '+S.d.mailErr:(!S.stale&&!PART.m&&PART.enM?' · mails en cours…':''));
   $('date').textContent=today.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+(S.stale?' · mise à jour…':'');
   if(HASH_O){const id=HASH_O;HASH_O=null;try{history.replaceState(history.state,'',location.pathname+location.search)}catch(e){}
     if(all.some(i=>i.id===id))setTimeout(()=>openSheet({k:'dos',id}),0);else toast('Ce sujet est déjà traité ou a changé.')}
@@ -894,11 +894,26 @@ function gs(fn,...a){if(APP)return V360.call(fn,a);return new Promise((res,rej)=
 function toast(txt,undo){const n=$('toast');n.replaceChildren(txt);if(undo)n.append(el('button',{class:'undo',onclick:()=>{n.classList.remove('show');undo()}},'Annuler'));n.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>n.classList.remove('show'),undo?5000:2000)}
 function undoer(it,r,after){return r&&r.prev&&Object.keys(r.prev).length?()=>gs('undoRow',it.src,it.row,it.key,r.prev).then(()=>{toast('Annulé.');after?after():load()},e=>toast('Annulation impossible : '+e.message)):null}
 async function bye(id){const n=document.querySelector('#main [data-id="'+id+'"]');if(n&&!S.sheet&&!S.focus){n.classList.add('bye');await new Promise(r=>setTimeout(r,280))}}
-let loading=false;
-async function load(){if(loading)return;loading=true;
-  try{S.d=await gs('getData');S.at=Date.now();if(APP)V360.save(S.d);S.stale=false;S.gone.clear();if(!S.first){S.first=true;gs('logOpen').catch(()=>{})}}
+/* V23 : trois chargements en parallèle. Les tableaux s'affichent dès qu'ils arrivent ; la banque et les mails suivent.
+   Tant qu'un morceau n'est pas arrivé, l'écran garde le précédent (rien ne disparaît). Moteur d'avant la V23 : getData d'un bloc. */
+let loading=false;const PART={b:null,m:null,enB:false,enM:false,t0:0,old:false};
+function mergeParts(){if(!S.d)return;if(PART.b){S.d.bank=PART.b.bank;S.d.bankErr=PART.b.bankErr}if(PART.m){S.d.mails=PART.m.mails;S.d.mailErr=PART.m.mailErr}}
+function partDone(){if(PART.enB||PART.enM||loading||!S.d)return;if(S.d.ms)S.d.ms.total=Date.now()-PART.t0;if(APP)V360.save(S.d)}
+function part(k,fn){const en=k==='b'?'enB':'enM';if(PART[en]){PART['re'+k]=fn;return}PART[en]=true;
+  gs(fn).then(r=>{PART[k]=k==='b'?{bank:r.bank,bankErr:r.bankErr}:{mails:r.mails,mailErr:r.mailErr}},
+    e=>{if(/inconnue|not a function|Script function not found/i.test(e.message)){PART.old=true;return}
+      PART[k]=k==='b'?{bank:(PART.b&&PART.b.bank)||(S.d&&S.d.bank)||[],bankErr:e.message}:{mails:(PART.m&&PART.m.mails)||(S.d&&S.d.mails)||[],mailErr:e.message}})
+  .finally(()=>{PART[en]=false;mergeParts();partDone();render();const re=PART['re'+k];if(re){PART['re'+k]=null;part(k,re)}})} // une demande arrivée pendant la lecture repart aussitôt (mail archivé, etc.)
+async function load(){if(loading)return;loading=true;PART.t0=Date.now();
+  try{
+    if(!PART.old){part('b','getBanque');part('m','getMails')}
+    let d;
+    if(!PART.old){try{d=await gs('getTableaux')}catch(e){if(/inconnue|not a function|Script function not found/i.test(e.message))PART.old=true;else throw e}}
+    if(PART.old){d=await gs('getData');PART.b={bank:d.bank,bankErr:d.bankErr};PART.m={mails:d.mails,mailErr:d.mailErr}}
+    const prev=S.d;S.d=d;if(prev){if(!PART.b){S.d.bank=prev.bank;S.d.bankErr=prev.bankErr}if(!PART.m){S.d.mails=prev.mails;S.d.mailErr=prev.mailErr}}
+    mergeParts();S.at=Date.now();S.stale=false;S.gone.clear();if(!S.first){S.first=true;gs('logOpen').catch(()=>{})}}
   catch(e){$('err').hidden=false;$('err').textContent='Connexion impossible : '+e.message}
-  loading=false;render()}
+  loading=false;partDone();render()}
 /* L'écran réagit tout de suite : la ligne part, la fiche se referme, le tableau s'écrit en arrière-plan. */
 function leave(it){S.gone.add(it.id);delete S.msg[it.id];S.open=null;S.panel=null;S.pv={};S.fmode=null;
   if(S.sheet&&S.sheet.k==='dos'&&S.sheet.id===it.id)popSheet()}
