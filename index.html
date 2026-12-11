@@ -343,6 +343,11 @@ body.foc .toast{bottom:auto;top:calc(64px + env(safe-area-inset-top));transform:
 #ord .hero.fait>*:not(.coche):not(.fond){opacity:.15;transition:opacity .2s}
 #ord .part{opacity:0 !important;transform:translateX(36px) !important;transition:opacity .3s ease,transform .3s ease !important}
 #ord .lignes li.fait{background:var(--accbg)}
+#ord .lignes li.cons{grid-template-columns:1fr auto;padding:6px;align-items:start}
+#ord .lignes li.cons .q{white-space:normal;cursor:default}
+#ord .lignes li.cons .q:hover{color:inherit}
+#ord .lignes li.cons small{display:block;font-size:13px;color:var(--ink3);margin-top:2px}
+#ord .lignes li.cons .lb{display:flex;gap:6px}
 #ord .entre{animation:entre .35s ease both}
 @keyframes entre{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){#ord *,#ord *::before{transition:none !important;animation:none !important}}#ord .voile{position:fixed;inset:0;background:rgba(6,16,19,.6);display:none;align-items:center;justify-content:center;z-index:10}
 #ord .voile.on{display:flex}
@@ -580,8 +585,9 @@ function donnees(all) {
   const items = all.filter(A.eligible).sort(A.rank), D = A.dossiers(all);
   const attente = all.filter(i => i.lane === 'attente').sort(A.rank);
   const autres = [...all.filter(i => i.lane === 'client').map(i => [i, 'Client']), ...all.filter(i => i.lane === 'jarvis').map(i => [i, 'J.A.R.V.I.S.']),
-    ...all.filter(i => (i.who === 'Saël' || i.who === 'Angelina') && !i.noAct && i.lane !== 'client' && i.lane !== 'jarvis').map(i => [i, i.who])]
+    ...all.filter(i => (i.who === 'Saël' || i.who === 'Angelina') && !i.noAct && !i.cons && i.lane !== 'client' && i.lane !== 'jarvis').map(i => [i, i.who])]
     .sort((a, b) => (a[0].date || 9e15) - (b[0].date || 9e15));
+  autres.unshift(...A.consAutres().slice().reverse().map(x => [null, null, x])); // V26 : les consignes d'abord
   const blk = D.veh.filter(i => i.blocked).length + D.sav.filter(i => i.blocked).length;
   return { items, D, attente, autres, blk };
 }
@@ -592,8 +598,14 @@ function ligne(it, opt) {
   opt = opt || {};
   const [w, late] = A.whenInfo(it), id = esc(it.id), btn = opt.btn || (it.noAct ? 'Suite' : 'Fait');
   return '<li class="nav" data-nav="' + id + '"><span class="q" data-o="' + id + '" title="Ouvrir la fiche">' + (opt.qui ? '<span class="qui">' + esc(opt.qui) + '</span>' : '') +
-    (it.blocked ? '<span class="tag">Bloqué</span>' : '') + esc(ligneTitre(it)) + '</span><span class="d' + (late ? ' late' : '') + '">' + esc(opt.d || w) + '</span>' +
+    (it.question ? '<span class="tag">Question</span>' : it.blocked ? '<span class="tag">Bloqué</span>' : '') + esc(ligneTitre(it)) + '</span><span class="d' + (late ? ' late' : '') + '">' + esc(opt.d || w) + '</span>' +
     '<span class="lb"><button data-g="F" data-id="' + id + '">' + btn + '</button>' + (it.mail || opt.btn ? '' : '<button data-g="D" data-id="' + id + '">Demain</button>') + trois(it.id) + '</span></li>';
+}
+/* V26 : une consigne dans « Chez les autres ». En attente : Annuler. Traitée par J.A.R.V.I.S. : ce qu'il a compris, C'est bon / Corriger. */
+function ligneCons(x) {
+  const e = A.consEtat(x), r = esc(String(x.row));
+  return '<li class="cons" data-crow="' + r + '"><span class="q"><span class="qui">' + esc(e.qui) + '</span>' + esc((x.sur ? x.sur + ' : ' : '') + (x.texte || '')) + '<small>' + esc(e.txt) + '</small></span>' +
+    '<span class="lb">' + (e.att ? '<button data-cg="annuler" data-row="' + r + '">Annuler</button>' : '<button data-cg="ok" data-row="' + r + '">C’est bon</button><button data-cg="corriger" data-row="' + r + '">Corriger</button>') + '</span></li>';
 }
 function hero(it) {
   const [w] = A.whenInfo(it), id = esc(it.id);
@@ -602,7 +614,7 @@ function hero(it) {
     (it.ctx ? '<div class="s">' + esc(it.ctx) + '</div>' : '') + '<div class="dep">' + esc(w) + '</div><div class="pq">' + esc(POURQUOI(it) + (it.note ? ' ' + it.note + '.' : '')) + '</div>' +
     '<div class="gestes"><button class="plein" data-g="F" data-id="' + id + '">' + (it.mail ? 'Fait, archiver' : it.noAct ? 'Définir la suite' : 'Fait') + '</button>' +
     (it.mail ? '' : '<button data-g="D" data-id="' + id + '">Demain</button>') + '<button data-g="O" data-id="' + id + '">Ouvrir</button>' +
-    (A.confiables(it)[0] ? '<button data-conf="' + esc(A.confiables(it)[0]) + '" data-id="' + id + '">Confier à ' + esc(A.confiables(it)[0]) + '</button>' : '') + trois(it.id) + '</div></div>';
+    '<button data-g="C" data-id="' + id + '">Consigne</button>' + trois(it.id) + '</div></div>';
 }
 function suite(it) {
   const [w, late] = A.whenInfo(it), id = esc(it.id);
@@ -665,7 +677,7 @@ function renderPro(all) {
       rangee('Prospects' + (proLate ? ' · ' + proLate + ' en retard' : ''), D.pro.length, 'pro', proLate ? 'warn' : '') + rangee('SAV ouverts', D.sav.length, 'sav', D.sav.some(i => i.blocked) ? 'bad' : '') +
       rangee('Cartes grises en cours', D.cg.length, 'cg') + rangee('Plus tard', later, 'later') + rangee('Idées', idees, 'idees') + rangee('À valider au Journal', dec.length, 'dec', dec.length ? 'warn' : '') + '</ul></div>',
     '<div class="carte"><div class="tete"><span class="ic">' + ico('autres') + '</span><h3>Chez les autres<small>Client, J.A.R.V.I.S., Saël, Angelina : chacun revient à sa date</small></h3><span class="cpt">' + autres.length + '</span></div><ul class="lignes">' +
-      (autres.length ? autres.slice(0, O.vus.autres ? 99 : 5).map(([i, q]) => ligne(i, { btn: 'Arrivé', qui: q })).join('') + (autres.length > 5 && !O.vus.autres ? '<li class="encore"><button class="plus" data-plus="autres">+ ' + pl(autres.length - 5, 'autre', 'autres') + '</button></li>' : '') : '<li class="encore">Personne.</li>') + '</ul></div>',
+      (autres.length ? autres.slice(0, O.vus.autres ? 99 : 5).map(([i, q, x]) => x ? ligneCons(x) : ligne(i, { btn: 'Arrivé', qui: q })).join('') + (autres.length > 5 && !O.vus.autres ? '<li class="encore"><button class="plus" data-plus="autres">+ ' + pl(autres.length - 5, 'autre', 'autres') + '</button></li>' : '') : '<li class="encore">Personne.</li>') + '</ul></div>',
     systeme()];
   $('oC3').innerHTML = c3.join('');
   return X;
@@ -776,6 +788,7 @@ function geste(g, id) {
   const it = trouver(id); if (!it || O.anim) return;
   fermerMenu();
   if (g === 'O') return ouvrir(id);
+  if (g === 'C') return ouvrir(id, 'consigne');
   if (g === 'F') {
     if (it.kind === 'task') return anim(id, true, () => A.write(it, { status: 'Fait' }, 'Fait'));
     if (it.mail) return anim(id, true, () => A.mailDone(it));
@@ -826,10 +839,10 @@ function renderMenu() {
     const it = trouver(M.id); if (!it) return fermerMenu();
     if (M.sub === 'rep') h = '<div class="titre">Reporter à</div>' + REPORTS().map((r, i) => '<button data-mq="' + i + '">' + r[0] + '</button>').join('') +
       '<div class="sep"></div><div class="date"><input type="date" id="oMDate" value="' + A.dayOpt(7) + '" aria-label="Choisir la date"><button data-ma="date">OK</button></div><div class="sep"></div><button data-ma="retour">Retour</button>';
-    else h = b('ouvrir', 'ouvrir', 'Ouvrir la fiche') + '<div class="sep"></div>' +
-      (it.mail ? '' : b('rep', 'reporter', 'Reporter à une date')) + (it.mail ? '' : b('preciser', 'preciser', 'Préciser la suite')) + b('consigne', 'consigne', 'Donner une consigne') +
-      A.confiables(it).map(q => '<button data-ma="conf" data-q="' + esc(q) + '">' + ico('sael') + 'Confier à ' + esc(q) + '</button>').join('') + (it.clear && !it.noAct ? b('rien', 'rien', 'Fait, rien à suivre') : '') +
-      (it.mail ? b('archiver', 'retirer', 'Archiver le mail') : it.close ? b('clore', 'retirer', it.closeLbl) : it.drop ? b('drop', 'retirer', it.dropLbl === 'Perdu' ? 'Prospect perdu' : 'Abandonner') : '');
+    else h = b('consigne', 'consigne', 'Donner une consigne') + b('ouvrir', 'ouvrir', 'Ouvrir la fiche') + '<div class="sep"></div>' +
+      (it.mail ? '' : b('rep', 'reporter', 'Reporter à une date')) + (it.mail ? '' : b('preciser', 'preciser', 'Préciser la suite')) + (it.clear && !it.noAct ? b('rien', 'rien', 'Fait, rien à suivre') : '') +
+      (it.mail ? b('archiver', 'retirer', 'Archiver le mail') : it.close ? b('clore', 'retirer', it.closeLbl) : it.drop ? b('drop', 'retirer', it.dropLbl === 'Perdu' ? 'Prospect perdu' : 'Abandonner') : '') +
+      (A.confiables(it).length ? '<div class="sep"></div>' + A.confiables(it).map(q => '<button data-ma="conf" data-q="' + esc(q) + '">' + ico('sael') + 'Confier à ' + esc(q) + '</button>').join('') : '');
   }
   m.innerHTML = h; m.classList.add('on');
   const w = m.offsetWidth, hh = m.offsetHeight, r = M.r;
@@ -883,11 +896,10 @@ function ficheCarz(M) {
     '<div class="gestes"><button class="plein" data-a="okprec">Enregistrer</button><span style="flex:1"></span><button data-a="annmode">Retour</button></div>';
   else if (M.mode === 'reporter') zone = '<div class="lbl">Quand ça revient ?</div><div class="puces">' + REPORTS().map((r, i) => '<button data-rep="' + i + '">' + r[0] + '</button>').join('') + '</div>' +
     '<div class="date"><input type="date" id="oFDate" value="' + A.dayOpt(7) + '" aria-label="Autre date"><button data-a="okdate">Cette date</button><span style="flex:1"></span><button data-a="annmode">Retour</button></div>';
-  else if (M.mode === 'consigne') zone = '<label class="lbl" for="oTa">Consigne pour J.A.R.V.I.S. et Claude (écrite au Journal)</label><textarea id="oTa" data-in="c" placeholder="Ex. rappelle-le demain matin, il préfère après 10 h.">' + esc(f.c) + '</textarea>' +
+  else if (M.mode === 'consigne') zone = '<label class="lbl" for="oTa">Consigne : J.A.R.V.I.S. s’en occupe au prochain relevé, la carte sort de ta liste</label><textarea id="oTa" data-in="c" placeholder="Ex. rappelle-le demain matin, il préfère après 10 h.">' + esc(f.c) + '</textarea>' +
     '<div class="gestes"><button class="plein" data-a="okcons">Envoyer</button><span style="flex:1"></span><button data-a="annmode">Retour</button></div>';
   else zone = '<div class="gestes"><button class="plein" data-a="ffait">' + (it.mail ? 'Fait, archiver' : it.noAct ? 'Définir la suite' : 'Fait') + '</button>' +
-    (it.mail ? '' : '<button data-a="fdemain">Demain</button><button data-a="mode" data-v="reporter">Reporter</button><button data-a="mode" data-v="preciser">Préciser</button>') + '<button data-a="mode" data-v="consigne">Consigne</button>' +
-    A.confiables(it).map(q => '<button data-conf="' + esc(q) + '" data-id="' + id + '">Confier à ' + esc(q) + '</button>').join('') +
+    '<button data-a="mode" data-v="consigne">Consigne</button>' + (it.mail ? '' : '<button data-a="fdemain">Demain</button><button data-a="mode" data-v="reporter">Reporter</button><button data-a="mode" data-v="preciser">Préciser</button>') +
     trois(it.id) + '<span style="flex:1"></span><button data-a="fermer">Fermer</button></div>';
   const c = A.chatFor(it), dos = it.src === 'dossiers' ? it : A.dosOf(it);
   const liens = [it.tel ? '<a href="tel:' + esc(String(it.tel).replace(/\s/g, '')) + '">Appeler ' + esc(it.tel) + '</a>' : '', it.mail && it.mail.url ? '<a href="' + esc(it.mail.url) + '" target="_blank" rel="noopener">Ouvrir le mail</a>' : '',
@@ -1011,6 +1023,7 @@ root.addEventListener('click', e => {
   if (!c('#oMenu')) fermerMenu();
   if ((b = c('[data-vb]'))) { if (O.vue !== b.dataset.vb) { O.vue = b.dataset.vb; O.vus = {}; O.sel = 0; if (O.vue === 'perso') chargerPerso(true); A.render(); root.querySelectorAll('.col').forEach(x => { x.classList.remove('entre'); void x.offsetWidth; x.classList.add('entre'); }); } return; }
   if ((b = c('[data-tb]'))) { O.theme = b.dataset.tb; LS('v360theme', O.theme); return A.render(); }
+  if ((b = c('[data-cg]'))) { const x = (S.d.consignes || []).find(k => String(k.row) === b.dataset.row); if (!x) return; if (b.dataset.cg === 'ok' && /^fait/i.test(x.statut) && !x.mail) { const it = O.all.find(i => i.cons && i.cons.row === x.row); if (it && it.kind !== 'task') { A.consGeste(x, 'ok'); return ouvrir(it.id, 'fait'); } } return A.consGeste(x, b.dataset.cg); }
   if ((b = c('[data-conf]'))) { const it = trouver(b.dataset.id); fermerModal(); return it && confier(it, b.dataset.conf); }
   if ((b = c('[data-g]'))) return geste(b.dataset.g, b.dataset.id);
   if ((b = c('[data-pg]'))) return pgeste(b.dataset.pc, b.dataset.pg);
@@ -1053,8 +1066,7 @@ function action(a, b, e) {
     case 'okdate': { if (!it) return; const d = $('oFDate').value; if (!d) return; return reporter(it, { date: d }, 'Revient le ' + dateFr(d)); }
     case 'okcons': {
       if (!it) return; const v = M.f.c.trim(); if (!v) return $('oTa').focus();
-      fermerModal(); A.toast('Envoi de la consigne…');
-      return A.gs('writeConsigne', it.mail ? 'Mail de ' + String(it.mail.from || '').replace(/\s*<.*$/, '') : it.ctx || it.title || '', it.act, v).then(() => A.toast('Consigne notée au Journal pour J.A.R.V.I.S. et Claude.'), x => A.toast('Consigne pas envoyée : ' + x.message));
+      fermerModal(); return anim(it.id, false, () => A.consigner(it, v));
     }
     case 'claude': if (it) { const ch = A.chatFor(it); A.copyText('Action à exécuter : ' + it.act + '\nDossier : ' + (it.ctx || '-') + '\nAide-moi à la faire maintenant, étape par étape.'); A.gs('logAct', 'Chat Claude', ch[0], it.act).catch(() => {}); } return;
     case 'avancement': if (!it) return; fermerModal(); return A.openSheet({ k: 'dos', id: it.id });
@@ -1134,7 +1146,7 @@ if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWor
 <script>
 (function(){
 const $=id=>document.getElementById(id);
-const S={under:[],hn:0,d:null,q:'',open:null,panel:null,pv:{},cons:{},busy:{},msg:{},gone:new Set(),view:'home',tab:'veh',stage:null,list:null,sheet:null,focus:false,fskip:new Set(),fdone:0,fmode:null,triSkip:new Set(),triDone:null,capT:'tache',capW:'demain',capV:'',ptxt:{},money:false,all:[]};
+const S={under:[],hn:0,d:null,q:'',open:null,panel:null,pv:{},cons:{},busy:{},msg:{},gone:new Set(),consGone:new Set(),view:'home',tab:'veh',stage:null,list:null,sheet:null,focus:false,fskip:new Set(),fdone:0,fmode:null,triSkip:new Set(),triDone:null,capT:'tache',capW:'demain',capV:'',ptxt:{},money:false,all:[]};
 const today=new Date();today.setHours(0,0,0,0);const DAY=86400000;
 const endWeek=new Date(today);endWeek.setDate(endWeek.getDate()+((7-endWeek.getDay())%7));
 const MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
@@ -1253,16 +1265,56 @@ function build(){
       else if(o.src==='sav'&&!o.date)o.blocked='Sans date de suite';
       else if(!o.noAct&&o.date&&ld>3)o.blocked='Rien depuis '+ld+' j';
     }});
+  consAppliquer(out);
   return out.filter(o=>!S.gone.has(o.id));
+}
+/* V26 : la consigne, geste unique pour déléguer. Une carte avec une consigne ouverte sort de la liste d'Ahmed (« Chez les autres ») ;
+   si J.A.R.V.I.S. pose une question, la carte revient chez Ahmed avec la question écrite dessus. */
+function refOf(it){return it.mail?'m|'+it.mail.id:'t|'+it.src+'|'+it.row+'|'+it.key}
+function surOf(it){return it.mail?'Mail de '+String(it.mail.from||'').replace(/\s*<.*$/,'').replace(/"/g,'').trim():it.ctx||it.title||''}
+const consQuestion=x=>/^(question|bloqu|retour)/i.test(x.statut);
+function consOuvertes(){return (S.d.consignes||[]).filter(x=>!S.consGone.has(x.row))}
+function consAppliquer(out){
+  const C={};consOuvertes().forEach(x=>{C[x.c]=x});
+  out.forEach(o=>{const x=C[refOf(o)];if(!x||(!o.mail&&x.act&&x.act!==o.act&&!/^confi/i.test(x.statut)))return;
+    if(consQuestion(x)){o.question=x;o.note=(/^retour/i.test(x.statut)?'J.A.R.V.I.S. : ':'J.A.R.V.I.S. demande : ')+(x.retour||'que faut-il faire ?');if(mine(o)&&!o.noAct&&!o.idee)o.lane='action'}
+    else{o.cons=x;o.lane='consigne'}});
+}
+/* Ce que montre « Chez les autres » pour une consigne : qui, et où elle en est. */
+function consEtat(x){const st=x.statut||'À faire';
+  if(/^(à faire|a faire)$/i.test(st))return {qui:'J.A.R.V.I.S.',txt:'Consigne en attente · au prochain relevé',att:true};
+  const m=/^confi[ée] [àa] (.+)$/i.exec(st);
+  return {qui:m?m[1]:/^t[âa]che/i.test(st)?'Tâche':'Fait',txt:'J.A.R.V.I.S. : '+(x.retour||st)}}
+function consAutres(){return consOuvertes().filter(x=>!consQuestion(x))}
+async function consigner(it,v){
+  v=String(v||'').trim();if(!v)return false;
+  const carte={c:refOf(it),src:it.src,row:it.row,key:it.key,act:it.act,ok:confiables(it)};
+  if(it.mail)carte.mail={id:it.mail.id,from:it.mail.from,sujet:it.mail.subject};
+  S.busy[it.id]=true;await bye(it.id);leave(it);render();toast('Consigne envoyée.');
+  try{const r=await gs('consigneCarte',carte,surOf(it),it.act,v);delete S.busy[it.id];delete S.cons[it.id];
+    S.d.consignes=(S.d.consignes||[]).concat([{row:r.row,c:carte.c,act:it.act,src:it.src,sur:surOf(it),texte:v,statut:'À faire',retour:'',mail:it.mail?{id:it.mail.id}:null}]);S.gone.delete(it.id);
+    toast('Consigne envoyée : J.A.R.V.I.S. la traite au prochain relevé.',()=>consGeste({row:r.row,c:carte.c},'annuler'));load();return true}
+  catch(e){S.gone.delete(it.id);delete S.busy[it.id];render();toast('Consigne pas envoyée : '+e.message);return false}
+}
+async function consGeste(x,g){
+  const it=g==='ok'&&/^fait/i.test(x.statut||'')&&!x.mail?S.all&&S.all.find(i=>i.cons&&i.cons.row===x.row):null;
+  S.consGone.add(x.row);render();
+  try{await gs('consigneGeste',x.row,x.c,g);
+    toast(g==='ok'?'Noté.':g==='annuler'?'Consigne annulée : la carte revient dans ta liste.':'Corrigé : tout est remis comme avant, la carte revient dans ta liste.');
+    if(it&&it.kind==='task')await write(it,{status:'Fait'},'Fait');else load();return true}
+  catch(e){S.consGone.delete(x.row);render();toast('Pas enregistré : '+e.message);return false}
 }
 function mine(i){return i.who==='Ahmed'||!i.who}
 /* V25 : à qui confier un sujet. Saël : commercial, jamais la compta ni la trésorerie. Angelina : administratif, jamais un client.
    Le Journal privé (Tâches perso) n'est vu que d'Ahmed : rien à confier. Ordre : la personne la plus logique d'abord. */
-const COMPTA=/compta|factur|pennylane|\btva\b|justificatif|livre de police|tr[ée]so|banque|qonto|\bcmb\b|cr[ée]dit|\bpr[êe]t\b|urssaf|imp[ôo]t|salaire|\bsie\b|taxe/i;
+const COMPTA=/compta|factur|pennylane|\btva\b|justificatif|livre de police|tr[ée]so|banque|qonto|\bcmb\b|cr[ée]dit|\bpr[êe]t\b|urssaf|imp[ôo]t|salaire|\bsie\b|taxe|paiement|payment|recouvrement|[ée]ch[ée]ance|impay[ée]/i;
+/* V26 : un mail qui réclame un paiement à CARZ (relance, échéance, recouvrement) est de l'administratif, pas un client. */
+const DU=/recouvrement|relance.{0,20}paiement|paiement.{0,20}[ée]ch[ée]ance|payment reminder|impay[ée]|mise en demeure|avis d.[ée]ch[ée]ance/i;
 function confiables(it){
   if(!it||it.src==='tachesPriv'||it.idee||it.noAct&&!it.mail)return [];
   const s=[it.act,it.ctx,it.title,it.mail&&it.mail.from].join(' ');
-  const client=it.src==='prospects'||it.src==='sav'||!!(it.mail&&it.mail.lbc)||((it.tier===1||it.tier===2)&&it.tl!=='Mail d’un pro');
+  const du=!!it.mail&&!it.mail.lbc&&DU.test(s);
+  const client=it.src==='prospects'||it.src==='sav'||!!(it.mail&&it.mail.lbc)||(!du&&(it.tier===1||it.tier===2)&&it.tl!=='Mail d’un pro');
   const sael=!COMPTA.test(s)&&!OUT.test(s),ang=!client&&it.src!=='prospects';
   return (client?[sael&&'Saël',ang&&'Angelina']:[ang&&'Angelina',sael&&'Saël']).filter(q=>q&&q!==it.who);
 }
@@ -1347,9 +1399,9 @@ function doneTap(it){
 function panel(it){
   const m=S.panel,busy=!!S.busy[it.id],kids=[];
   const tb=(lbl,mode,prim)=>el('button',{class:(prim?'primary':'')+(m===mode?' sel':''),disabled:busy,onclick:()=>{S.panel=m===mode?null:mode;render()}},lbl);
-  if(it.mail)kids.push(el('div',{class:'grp two'},el('button',{class:'primary',disabled:busy,onclick:()=>mailDone(it)},'Fait, archiver'),el('a',{class:'ghost',href:it.mail.url,target:'_blank',rel:'noopener',style:'display:flex;align-items:center;justify-content:center;border:1px solid var(--line2);border-radius:6px;text-decoration:none;font-weight:500'},'Ouvrir le mail')));
-  else if(it.noAct)kids.push(el('div',{class:'grp two'},tb('Définir la suite','precise',true)));
-  else kids.push(el('div',{class:'grp'},it.kind==='task'?el('button',{class:'primary',disabled:busy,onclick:()=>write(it,{status:'Fait'},'Fait')},'Fait'):tb('Fait','done',true),tb('Reporter','report'),tb('Préciser','precise')));
+  if(it.mail)kids.push(el('div',{class:'grp'},el('button',{class:'primary',disabled:busy,onclick:()=>mailDone(it)},'Fait, archiver'),tb('Consigne','cons'),el('a',{class:'ghost',href:it.mail.url,target:'_blank',rel:'noopener',style:'display:flex;align-items:center;justify-content:center;border:1px solid var(--line2);border-radius:6px;text-decoration:none;font-weight:500'},'Ouvrir le mail')));
+  else if(it.noAct)kids.push(el('div',{class:'grp two'},tb('Définir la suite','precise',true),tb('Consigne','cons')));
+  else kids.push(el('div',{class:'grp'},it.kind==='task'?el('button',{class:'primary',disabled:busy,onclick:()=>write(it,{status:'Fait'},'Fait')},'Fait'):tb('Fait','done',true),tb('Reporter','report'),tb('Consigne','cons')));
   if(m==='done')kids.push(...donePanel(it));
   if(m==='report')kids.push(...reportPanel(it));
   if(m==='precise')kids.push(...precisePanel(it));
@@ -1361,14 +1413,14 @@ function panel(it){
 function extras(it){
   const c=chatFor(it),txt='Action à exécuter : '+it.act+'\nDossier : '+(it.ctx||'-')+'\nAide-moi à la faire maintenant, étape par étape.';
   const dos=it.src==='dossiers'?it:dosOf(it),busy=!!S.busy[it.id];
-  return [it.tel?el('a',{href:'tel:'+it.tel.replace(/\s/g,'')},'Appeler'):null,
+  return [it.mail||it.noAct?null:el('button',{class:S.panel==='precise'?'on':'',onclick:()=>{S.panel=S.panel==='precise'?null:'precise';render()}},'Préciser'),
+    it.tel?el('a',{href:'tel:'+it.tel.replace(/\s/g,'')},'Appeler'):null,
     it.lien?el('a',{href:it.lien,target:'_blank',rel:'noopener'},'Dossier Drive'):null,
     dos&&!(S.sheet&&S.sheet.id===dos.id)?el('button',{onclick:()=>openSheet({k:'dos',id:dos.id})},'Fiche LP'+dos.lp):null,
     (it.src==='prospects'||it.src==='sav')&&!(S.sheet&&S.sheet.id===it.id)?el('button',{onclick:()=>openSheet({k:'dos',id:it.id})},'Fiche'):null,
     it.mail?null:el('a',{href:c[1]?'https://claude.ai/chat/'+c[1]:'https://claude.ai/new',target:'_blank',rel:'noopener',onclick:()=>{copyText(txt);gs('logAct','Chat Claude',c[0],it.act).catch(()=>{})}},'Claude'),
-    ...confiables(it).map(q=>el('button',{disabled:busy,onclick:()=>confier(it,q)},'Confier à '+q)),
-    el('button',{class:S.panel==='cons'?'on':'',onclick:()=>{S.panel=S.panel==='cons'?null:'cons';render()}},'Consigne J.A.R.V.I.S.'),
-    it.drop?el('button',{class:'warnb',disabled:busy,onclick:()=>write(it,it.drop,it.dropLbl)},it.dropLbl):null];
+    it.drop?el('button',{class:'warnb',disabled:busy,onclick:()=>write(it,it.drop,it.dropLbl)},it.dropLbl):null,
+    ...confiables(it).map(q=>el('button',{disabled:busy,onclick:()=>confier(it,q)},'Confier à '+q))];
 }
 function dateChips(cur,set){return el('div',{class:'opt'},...DAYS.map(([l,k])=>el('button',{class:dayOpt(k)===cur?'on':'',onclick:()=>{set(dayOpt(k));render()}},l)))}
 function donePanel(it){
@@ -1401,7 +1453,7 @@ function precisePanel(it){
 }
 function consPanel(it){
   const ci=el('input',{class:'in',type:'text',placeholder:'Ex. on rappelle demain','aria-label':'Consigne pour J.A.R.V.I.S. et Claude',oninput:e=>S.cons[it.id]=e.target.value});ci.value=S.cons[it.id]||'';
-  return [el('label',{class:'lbl'},'Consigne pour J.A.R.V.I.S. et Claude (écrite au Journal)'),el('div',{class:'grp two'},ci,el('button',{disabled:!!S.busy[it.id],onclick:()=>sendCons(it)},'Envoyer'))];
+  return [el('label',{class:'lbl'},'Consigne : J.A.R.V.I.S. s’en occupe au prochain relevé, la carte sort de ta liste'),el('div',{class:'grp two'},ci,el('button',{disabled:!!S.busy[it.id],onclick:()=>sendCons(it)},'Envoyer'))];
 }
 
 /* Ligne de dossier : véhicule, prospect, SAV, carte grise */
@@ -1445,7 +1497,7 @@ function home(all){
   const k=(v,l,s,on,bad)=>el('button',{class:'kc'+(bad?' bad':'')+(v===0?' zero':''),onclick:on},el('span',{class:'v num'},typeof v==='number'?String(v):v),el('span',{class:'l'},l),s?el('span',{class:'s'},s):null);
   const scrollId=id=>()=>{const n=$(id);if(n)n.scrollIntoView({behavior:'smooth',block:'start'})};
   const mois=MOIS[today.getMonth()];
-  const later=all.filter(i=>i.lane==='plus tard'),sael=all.filter(i=>(i.who==='Saël'||i.who==='Angelina')&&!i.noAct),idees=all.filter(i=>i.idee),dec=S.d.decisions||[];
+  const later=all.filter(i=>i.lane==='plus tard'),sael=all.filter(i=>(i.who==='Saël'||i.who==='Angelina')&&!i.noAct&&!i.cons).concat(consAutres()),idees=all.filter(i=>i.idee),dec=S.d.decisions||[];
   const accts=S.d.bank||[],tot=accts.reduce((s,a)=>s+(parseFloat(a.balance)||0),0);
   // V22 : moteur arrêté (plus de rappels ni de J.A.R.V.I.S.) : dit en premier, avec un seul geste.
   const M=S.d.moteur||{};
@@ -1480,7 +1532,7 @@ function home(all){
         linkRow('Tous les prospects',D.pro.length,()=>go('track',{tab:'pro',stage:null})))),
     section('Le reste',null,null,el('div',{class:'list'},
       linkRow('Plus tard',later.length,()=>go('list',{list:'later'})),
-      linkRow('Chez Saël et Angelina',sael.length,()=>go('list',{list:'sael'})),
+      linkRow('Chez les autres',sael.length,()=>go('list',{list:'sael'})),
       linkRow('Idées',idees.length,()=>go('list',{list:'idees'})),
       linkRow('À valider au Journal',dec.length,()=>go('list',{list:'dec'}),dec.length?'warn':null),
       el('div',{class:'item'},el('button',{class:'link',onclick:()=>{S.money=!S.money;try{localStorage.setItem('v360money',S.money?'1':'')}catch(e){}render()}},'Trésorerie',
@@ -1494,15 +1546,23 @@ function home(all){
 function listView(all){
   const back=el('button',{class:'ghost back',onclick:()=>go('home')},ico('back'),'Accueil');
   const L={others:['Autres actions',all.filter(eligible).sort(rank).slice(3)],later:['Plus tard',all.filter(i=>i.lane==='plus tard').sort((a,b)=>(a.date||9e15)-(b.date||9e15))],
-    sael:['Chez Saël et Angelina',all.filter(i=>(i.who==='Saël'||i.who==='Angelina')&&!i.noAct).sort(rank)],idees:['Idées',all.filter(i=>i.idee)]}[S.list];
+    sael:['Chez les autres',all.filter(i=>(i.who==='Saël'||i.who==='Angelina')&&!i.noAct&&!i.cons).sort(rank)],idees:['Idées',all.filter(i=>i.idee)]}[S.list];
   if(S.list==='dec'){const dec=(S.d.decisions||[]).slice().reverse().slice(0,40);
     return [back,section('À valider au Journal',dec.length,null,listOf(dec.map(x=>{const id='d'+x.row,it={id,src:'journal',row:x.row,key:x.mission,act:x.decision||x.mission,ctx:x.dossier},busy=!!S.busy[id];
       return el('div',{class:'item','data-id':id},el('div',{style:'padding:14px 16px;display:flex;flex-direction:column;gap:8px'},el('div',{style:'font-weight:500'},x.decision||x.mission),
         el('div',{class:'lbl'},[x.date,x.dossier].filter(Boolean).join(' · ')+(x.resultat?' · '+x.resultat.slice(0,160):'')),
         el('div',{class:'grp two'},el('button',{class:'primary',disabled:busy,onclick:()=>write(it,{status:'Validé'},'Validé')},'Oui'),el('button',{disabled:busy,onclick:()=>write(it,{status:'Refusé'},'Refusé')},'Non')),
         S.msg[id]?el('p',{class:'msg'+(S.msg[id].err?' err':'')},S.msg[id].t):null))}),'Rien à valider.'))]}
+  if(S.list==='sael'){const cs=consAutres().slice().reverse();
+    return [back,section(L[0],L[1].length+cs.length,el('span',{class:'c'},'· consignes et sujets confiés'),listOf([...cs.map(consRow),...L[1].map(i=>taskRow(i))],'Personne.'))]}
   return [back,section(L[0],L[1].length,null,listOf(L[1].map(i=>taskRow(i)),'Rien.'))];
 }
+/* V26 : une consigne dans « Chez les autres » : où elle en est, et Annuler (en attente) ou C'est bon / Corriger (traitée). */
+function consRow(x){const e=consEtat(x);
+  return el('div',{class:'item','data-id':'c'+x.row},el('div',{style:'padding:14px 16px;display:flex;flex-direction:column;gap:6px'},
+    el('div',{class:'lbl'},e.qui+' · '+(x.sur||'')),el('div',{style:'font-weight:500'},x.texte||''),el('div',{class:'lbl'},e.txt),
+    e.att?el('div',{class:'grp two'},el('button',{onclick:()=>consGeste(x,'annuler')},'Annuler')):
+      el('div',{class:'grp two'},el('button',{class:'primary',onclick:()=>consGeste(x,'ok')},'C’est bon'),el('button',{onclick:()=>consGeste(x,'corriger')},'Corriger'))))}
 
 /* ---------- Suivi en temps réel ---------- */
 function trackView(all){
@@ -1824,13 +1884,7 @@ async function mailDone(it){
     toast('Mail traité et archivé.',()=>gs('mailUndo',it.mail.id).then(()=>{toast('Mail remis dans la boîte.');load()},e=>toast('Échec : '+e.message)));load();return true}
   catch(e){S.gone.delete(it.id);delete S.busy[it.id];render();toast('Pas archivé : '+e.message)}
 }
-async function sendCons(it){
-  const v=(S.cons[it.id]||'').trim();if(!v)return;
-  S.busy[it.id]=true;S.msg[it.id]={t:'Envoi…'};render();
-  try{await gs('writeConsigne',it.ctx||it.title||'',it.act,v);delete S.cons[it.id];S.msg[it.id]={t:'Consigne notée au Journal pour J.A.R.V.I.S. et Claude.'}}
-  catch(e){S.msg[it.id]={err:true,t:'Échec : '+e.message}}
-  delete S.busy[it.id];render();
-}
+async function sendCons(it){const v=(S.cons[it.id]||'').trim();if(v)return consigner(it,v)}
 
 
 /* ---------- Événements ---------- */
@@ -1847,7 +1901,7 @@ document.addEventListener('visibilitychange',()=>{if(idle())load()});
 try{S.money=!!localStorage.getItem('v360money')}catch(e){}
 if(window.SNAP&&window.SNAP.sheets){S.d=window.SNAP;S.at=window.SNAP.at||Date.now();S.stale=true}
 /* V24 : écran ordinateur (Ordinateur.html). S'il manque (ancien moteur), l'écran actuel reste seul. */
-const ORD=window.ORD_INIT?window.ORD_INIT({S,write,mailDone,confiables,confier,vehLignes,gs,toast,load,render,openSheet,build,eligible,rank,TIERS,whenInfo,lateDays,dossiers,dayOpt,iso,pd,today,eur,lpOf,dosOf,vehOf,chatFor,copyText,norm,MOIS,PART}):null;
+const ORD=window.ORD_INIT?window.ORD_INIT({S,write,mailDone,confiables,confier,vehLignes,consigner,consGeste,consEtat,consAutres,gs,toast,load,render,openSheet,build,eligible,rank,TIERS,whenInfo,lateDays,dossiers,dayOpt,iso,pd,today,eur,lpOf,dosOf,vehOf,chatFor,copyText,norm,MOIS,PART}):null;
 render();load();
 })();
 </script>
